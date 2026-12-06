@@ -1,0 +1,86 @@
+"""triagekit command line interface."""
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+
+from .gh import GitHubClient, GitHubError
+from .issues import triage_issues
+from .rep import build_reputation
+
+
+def _client(args) -> GitHubClient:
+    return GitHubClient(token=getattr(args, "token", None))
+
+
+def _cmd_rep(args) -> int:
+    try:
+        rep = build_reputation(_client(args), args.username)
+    except GitHubError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
+    if args.json:
+        print(json.dumps(rep.to_dict(), indent=2))
+        return 0
+    d = rep.to_dict()
+    print(f"{d['username']}: {d['classification']}")
+    if rep.total_prs:
+        print(f"  PRs: {d['merged_prs']}/{d['total_prs']} merged ({d['merge_rate']:.0%}), "
+              f"{d['repos_touched_last_100_prs']} repos in last 100 PRs, "
+              f"{d['recent_prs_90d']} PRs in last 90 days")
+    print(f"  account: {d['account_age_days']} days old, {d['public_repos']} public repos, "
+          f"{d['followers']} followers")
+    for r in d["reasons"]:
+        print(f"  - {r}")
+    return 0
+
+
+def _cmd_issues(args) -> int:
+    try:
+        reports = triage_issues(_client(args), args.repo, state=args.state, limit=args.limit)
+    except GitHubError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
+    if args.json:
+        print(json.dumps([r.to_dict() for r in reports], indent=2))
+        return 0
+    print(f"{'score':>5}  {'#':>6}  {'class':<19} title")
+    for r in reports:
+        dup = f" (dup of #{r.duplicate_of})" if r.duplicate_of else ""
+        print(f"{r.score:>5}  {r.number:>6}  {r.classification:<19} {r.title[:70]}{dup}")
+        if args.explain:
+            for reason in r.reasons:
+                print(f"{'':>16}- {reason}")
+    return 0
+
+
+def main(argv=None) -> int:
+    parser = argparse.ArgumentParser(
+        prog="triagekit",
+        description="Triage tools for open-source maintainers: contributor reputation "
+                    "and issue quality/dedup scoring.",
+    )
+    parser.add_argument("--version", action="version",
+                        version=f"%(prog)s {__import__('triagekit').__version__}")
+    sub = parser.add_subparsers(dest="cmd", required=True)
+
+    r = sub.add_parser("rep", help="cross-project contributor reputation")
+    r.add_argument("username")
+    r.add_argument("--json", action="store_true")
+    r.set_defaults(func=_cmd_rep)
+
+    i = sub.add_parser("issues", help="score and dedupe open issues of a repo")
+    i.add_argument("--repo", required=True, help="owner/name")
+    i.add_argument("--state", default="open", choices=["open", "closed", "all"])
+    i.add_argument("--limit", type=int, default=50)
+    i.add_argument("--explain", action="store_true")
+    i.add_argument("--json", action="store_true")
+    i.set_defaults(func=_cmd_issues)
+
+    args = parser.parse_args(argv)
+    return args.func(args)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
