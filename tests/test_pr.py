@@ -1,0 +1,53 @@
+from triagekit.pr import analyze_pr, diff_excerpt
+
+
+class FakeClient:
+    def __init__(self, pr=None, files=None, issue=None):
+        self.pr = pr or {
+            "title": "Fix parser crash", "body": "This fixes #7 by handling empty input. " * 2,
+            "user": {"login": "dev"}, "additions": 20, "deletions": 5, "changed_files": 2,
+            "html_url": "u",
+        }
+        self.files = files if files is not None else [
+            {"filename": "src/parser.py", "status": "modified", "patch": "@@ x @@"},
+            {"filename": "tests/test_parser.py", "status": "modified", "patch": "@@ y @@"},
+        ]
+        self.issue = issue or {"number": 7, "title": "crash", "body": "it crashes"}
+
+    def get(self, path, params=None):
+        if path.endswith("/files"):
+            return self.files
+        if "/issues/" in path:
+            return self.issue
+        return self.pr
+
+
+def test_clean_pr_has_no_flags():
+    r = analyze_pr(FakeClient(), "o/r", 3)
+    assert r.flags == []
+    assert r.linked_issues == [7]
+    assert r.author == "dev"
+
+
+def test_slop_pattern_flags():
+    pr = {"title": "update", "body": "", "user": {"login": "sprayer"},
+          "additions": 3000, "deletions": 10, "changed_files": 40, "html_url": "u"}
+    files = [{"filename": f"src/f{i}.py", "status": "modified", "patch": "x"} for i in range(5)]
+    r = analyze_pr(FakeClient(pr=pr, files=files), "o/r", 4)
+    assert "empty or boilerplate description" in r.flags
+    assert "generic title says nothing about the change" in r.flags
+    assert any("very large diff" in f for f in r.flags)
+    assert "no linked issue (no 'fixes #N')" in r.flags
+    assert "changes code but no test files" in r.flags
+
+
+def test_diff_excerpt_truncates():
+    files = [{"filename": "a.py", "status": "modified", "patch": "x" * 20000}]
+    assert len(diff_excerpt(files, max_chars=1000)) <= 1000
+
+
+def test_llm_attached_when_requested(monkeypatch):
+    import triagekit.llm as llm
+    monkeypatch.setattr(llm, "review_pr", lambda **k: {"verdict": "unclear", "problems": [], "summary": "s", "model": "m"})
+    r = analyze_pr(FakeClient(), "o/r", 3, use_llm=True)
+    assert r.llm["verdict"] == "unclear"

@@ -1,3 +1,3 @@
 """triagekit: triage tools for open-source maintainers drowning in issues and AI-slop PRs."""
 
-__version__ = "0.1.0"
+__version__ = "0.2.0"

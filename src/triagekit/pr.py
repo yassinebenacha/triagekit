@@ -1,0 +1,92 @@
+"""Pull-request triage: deterministic signals plus an optional LLM review.
+
+Deterministic signals cost nothing and catch the common slop patterns (empty
+description, giant diff, no tests, generic title, no linked issue). The LLM
+review is opt-in, advisory only, and never triggers any action by itself.
+"""
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass, field
+
+_LINKED = re.compile(r"(?:fix(?:e[sd])?|close[sd]?|resolve[sd]?)\s+#(\d+)", re.I)
+_GENERIC_TITLE = re.compile(r"^(update|fix|changes?|improve|misc|patch|wip)[\s.]*$", re.I)
+
+
+@dataclass
+class PRReport:
+    number: int
+    title: str
+    author: str
+    additions: int = 0
+    deletions: int = 0
+    files_changed: int = 0
+    linked_issues: list = field(default_factory=list)
+    flags: list = field(default_factory=list)
+    llm: "dict | None" = None
+    url: str = ""
+
+    def to_dict(self) -> dict:
+        return {
+            "number": self.number, "title": self.title, "author": self.author,
+            "additions": self.additions, "deletions": self.deletions,
+            "files_changed": self.files_changed, "linked_issues": self.linked_issues,
+            "flags": self.flags, "llm": self.llm, "url": self.url,
+        }
+
+
+def diff_excerpt(files: list, max_chars: int = 12000) -> str:
+    parts = []
+    for f in files:
+        patch = f.get("patch") or ""
+        if patch:
+            parts.append(f"--- {f.get('filename', '?')} ({f.get('status', '?')})\n{patch}")
+    out = "\n".join(parts)
+    return out[:max_chars]
+
+
+def analyze_pr(client, repo: str, number: int, *, use_llm: bool = False) -> PRReport:
+    pr = client.get(f"/repos/{repo}/pulls/{number}")
+    files = client.get(f"/repos/{repo}/pulls/{number}/files", {"per_page": 100})
+    body = pr.get("body") or ""
+    title = pr.get("title") or ""
+
+    report = PRReport(
+        number=number, title=title, author=(pr.get("user") or {}).get("login", "?"),
+        additions=pr.get("additions", 0), deletions=pr.get("deletions", 0),
+        files_changed=pr.get("changed_files", len(files)),
+        linked_issues=sorted({int(n) for n in _LINKED.findall(body)}),
+        url=pr.get("html_url", ""),
+    )
+
+    if len(body.strip()) < 50:
+        report.flags.append("empty or boilerplate description")
+    if _GENERIC_TITLE.match(title.strip()):
+        report.flags.append("generic title says nothing about the change")
+    if report.additions + report.deletions > 1000:
+        report.flags.append(f"very large diff (+{report.additions}/-{report.deletions}): costly to review")
+    if not report.linked_issues:
+        report.flags.append("no linked issue (no 'fixes #N')")
+
+    def is_test(name: str) -> bool:
+        base = name.rsplit("/", 1)[-1]
+        return "test" in base.lower() or "/tests/" in f"/{name}"
+
+    names = [f.get("filename", "") for f in files]
+    code_files = [n for n in names if not is_test(n)]
+    test_files = [n for n in names if is_test(n)]
+    if code_files and not test_files:
+        report.flags.append("changes code but no test files")
+
+    if use_llm:
+        from .llm import review_pr
+
+        issue_context = ""
+        if report.linked_issues:
+            issue = client.get(f"/repos/{repo}/issues/{report.linked_issues[0]}")
+            issue_context = f"Issue #{issue['number']}: {issue.get('title','')}\n{(issue.get('body') or '')[:3000]}"
+        report.llm = review_pr(
+            pr_title=title, pr_body=body[:3000],
+            issue_context=issue_context, diff=diff_excerpt(files),
+        )
+    return report

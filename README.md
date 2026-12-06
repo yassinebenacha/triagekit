@@ -14,10 +14,15 @@ gives maintainers the two signals they asked for:
 2. **`triagekit issues --repo owner/name`** — quality scores for open issues
    (repro steps? versions? logs?) plus duplicate detection, so the actionable
    reports float to the top.
+3. **`triagekit pr --repo owner/name --number N`** — deterministic PR signals
+   (empty description, giant diff, no tests, generic title, no linked issue)
+   plus an **optional advisory LLM review** that judges whether the diff
+   plausibly does what the PR claims and flags references to functions that
+   don't appear to exist.
 
-Python 3.9+, standard library only, MIT licensed. No LLM required for v0;
-semantic LLM checks are planned (any OpenAI-compatible endpoint, keys from
-environment variables only).
+Python 3.9+, standard library only, MIT licensed. The core is deterministic
+and free; the LLM review is opt-in and works with any OpenAI-compatible
+endpoint (keys from environment variables only).
 
 ## Install
 
@@ -38,7 +43,20 @@ triagekit rep someuser --json
 
 triagekit issues --repo owner/name --limit 100 --explain
 triagekit issues --repo owner/name --json
+
+triagekit pr --repo owner/name --number 42
+triagekit pr --repo owner/name --number 42 --llm   # advisory LLM review
 ```
+
+For `--llm`:
+
+```bash
+export TRIAGEKIT_LLM_API_KEY=...                              # any OpenAI-compatible provider
+export TRIAGEKIT_LLM_BASE_URL=https://api.openai.com/v1       # optional
+export TRIAGEKIT_LLM_MODEL=gpt-4o-mini                        # optional
+```
+
+If the LLM call fails, triagekit reports the deterministic signals alone.
 
 `rep` example output:
 
@@ -56,30 +74,34 @@ score       #  class               title
    20       15  likely-needs-info   it broke (dup of #12)
 ```
 
-## In CI (comment triage results on new PRs)
+## As a GitHub Action
+
+triagekit ships as a composite Action that comments a triage report on every
+new PR and issue (contributor reputation + PR signals, LLM review optional):
 
 ```yaml
-name: triage
+# .github/workflows/triage.yml
+name: triagekit
 on:
   pull_request_target:
     types: [opened]
+  issues:
+    types: [opened]
 permissions:
   pull-requests: write
+  issues: write
 jobs:
-  reputation:
+  triage:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - run: pip install .
-      - name: Contributor reputation
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          USER: ${{ github.event.pull_request.user.login }}
-        run: triagekit rep "$USER" --json > rep.json && triagekit rep "$USER"
+      - uses: yassinebenacha/triagekit@main
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          llm: "false"   # set "true" + TRIAGEKIT_LLM_API_KEY secret for the LLM review
 ```
 
-(Auto-commenting and auto-labeling come with the Action packaging on the
-roadmap; triagekit itself never closes anything - maintainers decide.)
+Full example in [examples/triage.yml](examples/triage.yml). triagekit comments;
+it never closes, labels or modifies anything.
 
 ## Design principles
 
@@ -92,17 +114,16 @@ roadmap; triagekit itself never closes anything - maintainers decide.)
 
 ## Roadmap
 
-- Semantic PR check with an LLM (does the diff reference real functions, does
-  it address the linked issue) — provider-agnostic, opt-in
-- GitHub Action packaging (auto-comment reputation + issue scores)
 - Review-cycle depth (average rounds to merge) once GraphQL is added
 - Config file for per-repo policy and thresholds
+- Sticky comments (update instead of reposting)
+- Batch issue digests
 
 ## Development
 
 ```bash
 pip install pytest
-PYTHONPATH=src python -m pytest        # 13 tests
+PYTHONPATH=src python -m pytest        # 19 tests
 ```
 
 ## License

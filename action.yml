@@ -1,0 +1,90 @@
+name: triagekit
+description: >-
+  Triage a pull request or issue: contributor reputation, deterministic PR
+  signals, and an optional advisory LLM review. Posts the report as a comment.
+  triagekit advises; it never closes or modifies anything.
+author: yassinebenacha
+branding:
+  icon: check-circle
+  color: green
+inputs:
+  github-token:
+    description: Token used for API calls and posting the comment (usually secrets.GITHUB_TOKEN).
+    required: true
+  llm:
+    description: Set to "true" to add the advisory LLM review (needs TRIAGEKIT_LLM_API_KEY in env/secrets).
+    required: false
+    default: "false"
+  comment:
+    description: Set to "false" to only print the report to the log instead of commenting.
+    required: false
+    default: "true"
+runs:
+  using: composite
+  steps:
+    - name: Install triagekit
+      shell: bash
+      run: pip install "$GITHUB_ACTION_PATH"
+
+    - name: Run triage and comment
+      shell: bash
+      env:
+        GITHUB_TOKEN: ${{ inputs.github-token }}
+        LLM: ${{ inputs.llm }}
+        DO_COMMENT: ${{ inputs.comment }}
+        TRIAGEKIT_LLM_API_KEY: ${{ env.TRIAGEKIT_LLM_API_KEY }}
+        TRIAGEKIT_LLM_BASE_URL: ${{ env.TRIAGEKIT_LLM_BASE_URL }}
+        TRIAGEKIT_LLM_MODEL: ${{ env.TRIAGEKIT_LLM_MODEL }}
+      run: |
+        set -e
+        NUMBER=$(jq -r '.pull_request.number // .issue.number // empty' "$GITHUB_EVENT_PATH")
+        if [ -z "$NUMBER" ]; then
+          echo "triagekit: no pull_request or issue in this event, nothing to do"
+          exit 0
+        fi
+
+        REPORT=$(mktemp)
+        if jq -e '.pull_request' "$GITHUB_EVENT_PATH" > /dev/null; then
+          AUTHOR=$(jq -r '.pull_request.user.login' "$GITHUB_EVENT_PATH")
+          {
+            echo '### triagekit report'
+            echo
+            echo '**Contributor reputation**'
+            echo '```'
+            triagekit rep "$AUTHOR"
+            echo '```'
+            echo '**PR signals**'
+            echo '```'
+            if [ "$LLM" = "true" ]; then
+              triagekit pr --repo "$GITHUB_REPOSITORY" --number "$NUMBER" --llm
+            else
+              triagekit pr --repo "$GITHUB_REPOSITORY" --number "$NUMBER"
+            fi
+            echo '```'
+            echo '_advisory only - triagekit never closes or modifies anything_'
+          } > "$REPORT"
+        else
+          {
+            echo '### triagekit report'
+            echo
+            echo '**Issue quality**'
+            echo '```'
+            triagekit issues --repo "$GITHUB_REPOSITORY" --state all --limit 200 --json \
+              | jq -r --argjson n "$NUMBER" '.[] | select(.number == $n)
+                  | "score \(.score)/100 (\(.classification))\n" + (map("") // [] | join(""))
+                    + ([.reasons[] | "- " + .] | join("\n"))'
+            echo '```'
+            echo '_advisory only - triagekit never closes or modifies anything_'
+          } > "$REPORT"
+        fi
+
+        cat "$REPORT"
+        if [ "$DO_COMMENT" = "true" ]; then
+          BODY=$(jq -Rs '{body: .}' < "$REPORT")
+          curl -sf -X POST \
+            -H "Authorization: Bearer $GITHUB_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/issues/$NUMBER/comments" \
+            -d "$BODY" > /dev/null
+          echo "triagekit: comment posted on #$NUMBER"
+        fi

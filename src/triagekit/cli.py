@@ -7,6 +7,7 @@ import sys
 
 from .gh import GitHubClient, GitHubError
 from .issues import triage_issues
+from .pr import analyze_pr
 from .rep import build_reputation
 
 
@@ -55,6 +56,37 @@ def _cmd_issues(args) -> int:
     return 0
 
 
+def _cmd_pr(args) -> int:
+    try:
+        report = analyze_pr(_client(args), args.repo, args.number, use_llm=args.llm)
+    except GitHubError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
+    except RuntimeError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
+    if args.json:
+        print(json.dumps(report.to_dict(), indent=2))
+        return 0
+    print(f"PR #{report.number}: {report.title} (by {report.author})")
+    print(f"  +{report.additions}/-{report.deletions} across {report.files_changed} files"
+          + (f", linked issues: {report.linked_issues}" if report.linked_issues else ""))
+    if report.flags:
+        print("  flags:")
+        for f in report.flags:
+            print(f"    - {f}")
+    else:
+        print("  flags: none")
+    if report.llm:
+        llm = report.llm
+        print(f"  llm review ({llm.get('model','?')}): {llm['verdict']}")
+        if llm.get("summary"):
+            print(f"    {llm['summary']}")
+        for p in llm.get("problems", []):
+            print(f"    - {p}")
+    return 0
+
+
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(
         prog="triagekit",
@@ -77,6 +109,14 @@ def main(argv=None) -> int:
     i.add_argument("--explain", action="store_true")
     i.add_argument("--json", action="store_true")
     i.set_defaults(func=_cmd_issues)
+
+    p = sub.add_parser("pr", help="triage a pull request (deterministic signals, optional LLM review)")
+    p.add_argument("--repo", required=True, help="owner/name")
+    p.add_argument("--number", type=int, required=True)
+    p.add_argument("--llm", action="store_true",
+                   help="add an advisory LLM review (needs TRIAGEKIT_LLM_API_KEY)")
+    p.add_argument("--json", action="store_true")
+    p.set_defaults(func=_cmd_pr)
 
     args = parser.parse_args(argv)
     return args.func(args)
