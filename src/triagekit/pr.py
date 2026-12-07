@@ -45,9 +45,33 @@ def diff_excerpt(files: list, max_chars: int = 12000) -> str:
     return out[:max_chars]
 
 
-def analyze_pr(client, repo: str, number: int, *, use_llm: bool = False) -> PRReport:
+def _fetch_all_files(client, repo: str, number: int, cap: int = 300) -> list:
+    files: list = []
+    page = 1
+    while len(files) < cap:
+        batch = client.get(f"/repos/{repo}/pulls/{number}/files", {"per_page": 100, "page": page})
+        if not batch:
+            break
+        files.extend(batch)
+        if len(batch) < 100:
+            break
+        page += 1
+    return files[:cap]
+
+
+def analyze_pr(client, repo: str, number: int, *, use_llm: "bool | None" = None,
+               config: "dict | None" = None) -> PRReport:
+    from .config import load_config
+
+    cfg = config or load_config()
+    if use_llm is None:
+        use_llm = bool(cfg["llm"]["enabled"])
+    if cfg["llm"]["model"] and "TRIAGEKIT_LLM_MODEL" not in __import__("os").environ:
+        __import__("os").environ["TRIAGEKIT_LLM_MODEL"] = cfg["llm"]["model"]
+    flags_on = cfg["flags"]
+
     pr = client.get(f"/repos/{repo}/pulls/{number}")
-    files = client.get(f"/repos/{repo}/pulls/{number}/files", {"per_page": 100})
+    files = _fetch_all_files(client, repo, number)
     body = pr.get("body") or ""
     title = pr.get("title") or ""
 
@@ -59,13 +83,13 @@ def analyze_pr(client, repo: str, number: int, *, use_llm: bool = False) -> PRRe
         url=pr.get("html_url", ""),
     )
 
-    if len(body.strip()) < 50:
+    if flags_on["empty_description"] and len(body.strip()) < cfg["min_body_length"]:
         report.flags.append("empty or boilerplate description")
-    if _GENERIC_TITLE.match(title.strip()):
+    if flags_on["generic_title"] and _GENERIC_TITLE.match(title.strip()):
         report.flags.append("generic title says nothing about the change")
-    if report.additions + report.deletions > 1000:
+    if flags_on["large_diff"] and report.additions + report.deletions > cfg["large_diff_threshold"]:
         report.flags.append(f"very large diff (+{report.additions}/-{report.deletions}): costly to review")
-    if not report.linked_issues:
+    if flags_on["no_linked_issue"] and not report.linked_issues:
         report.flags.append("no linked issue (no 'fixes #N')")
 
     def is_test(name: str) -> bool:
@@ -75,7 +99,7 @@ def analyze_pr(client, repo: str, number: int, *, use_llm: bool = False) -> PRRe
     names = [f.get("filename", "") for f in files]
     code_files = [n for n in names if not is_test(n)]
     test_files = [n for n in names if is_test(n)]
-    if code_files and not test_files:
+    if flags_on["no_tests"] and code_files and not test_files:
         report.flags.append("changes code but no test files")
 
     if use_llm:

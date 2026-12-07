@@ -10,6 +10,7 @@ class FakeClient:
         self.counts = {"total": total, "merged": merged, "recent": recent}
         self.repos = repos
         self.age_days = age_days
+        self.items = None
 
     def get(self, path, params=None):
         if path.startswith("/users/"):
@@ -21,6 +22,8 @@ class FakeClient:
         if "created:>=" in q:
             return {"total_count": self.counts["recent"]}
         if params.get("per_page") == 100:
+            if self.items is not None:
+                return {"items": self.items}
             return {"items": [{"repository_url": f"url{r}"} for r in range(self.repos)]}
         return {"total_count": self.counts["total"]}
 
@@ -48,3 +51,11 @@ def test_no_history():
 def test_reasons_are_populated():
     rep = build_reputation(FakeClient(), "x", now=NOW)
     assert rep.reasons and any("merged" in r for r in rep.reasons)
+
+
+def test_avg_comments_signal():
+    c = FakeClient()
+    c.items = [{"repository_url": f"url{r}", "comments": r % 3} for r in range(25)]
+    rep = build_reputation(c, "x", now=NOW)
+    assert rep.avg_comments == round(sum(r % 3 for r in range(25)) / 25, 1)
+    assert any("comments per PR" in r for r in rep.reasons)

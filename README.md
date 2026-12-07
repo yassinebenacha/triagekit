@@ -9,8 +9,9 @@ gives maintainers the two signals they asked for:
 
 1. **`triagekit rep <user>`** — cross-project contributor reputation from
    public GitHub data: merge rate across every public repo, PR volume in the
-   last 90 days, distinct repos touched, account age. "47 PRs across 30 repos,
-   3% merged" vs "12 merged PRs" at a glance.
+   last 90 days, distinct repos touched, review-depth proxy (avg comments per
+   PR), account age. "47 PRs across 30 repos, 3% merged" vs "12 merged PRs"
+   at a glance.
 2. **`triagekit issues --repo owner/name`** — quality scores for open issues
    (repro steps? versions? logs?) plus duplicate detection, so the actionable
    reports float to the top.
@@ -100,30 +101,38 @@ jobs:
           llm: "false"   # set "true" + TRIAGEKIT_LLM_API_KEY secret for the LLM review
 ```
 
-Full example in [examples/triage.yml](examples/triage.yml). triagekit comments;
-it never closes, labels or modifies anything.
+Full example in [examples/triage.yml](examples/triage.yml). The comment is
+sticky: re-runs update it instead of reposting. triagekit comments; it never
+closes, labels or modifies anything.
 
 ## Design principles
 
 - **Transparent heuristics.** Every score lists its reasons. No black boxes.
 - **Reputation, not detection.** "AI detection" is a losing game; outcomes
-  (merge rate, review cycles) are not.
+  (merge rate, review engagement) are not.
 - **Advise, never act.** triagekit reports; it does not close issues or PRs.
 - **New contributors are not penalized for being new.** "no PR history" is a
   neutral classification, not a negative one.
 
+More in [docs/DESIGN.md](docs/DESIGN.md).
+
+## Configuration
+
+Per-repo policy in `triagekit.json` (root or `.github/`): thresholds, per-check
+toggles, LLM defaults. Unknown keys are reported so typos cannot silently
+disable checks. Full reference: [docs/USAGE.md](docs/USAGE.md).
+
 ## Roadmap
 
-- Review-cycle depth (average rounds to merge) once GraphQL is added
-- Config file for per-repo policy and thresholds
-- Sticky comments (update instead of reposting)
 - Batch issue digests
+- Review-cycle depth (average rounds to merge) once GraphQL is added
+- SARIF/markdown output for other CI surfaces
 
 ## Development
 
 ```bash
 pip install pytest
-PYTHONPATH=src python -m pytest        # 19 tests
+PYTHONPATH=src python -m pytest        # 26 tests
 ```
 
 ## License

@@ -47,6 +47,7 @@ runs:
         if jq -e '.pull_request' "$GITHUB_EVENT_PATH" > /dev/null; then
           AUTHOR=$(jq -r '.pull_request.user.login' "$GITHUB_EVENT_PATH")
           {
+            echo '<!-- triagekit -->'
             echo '### triagekit report'
             echo
             echo '**Contributor reputation**'
@@ -65,6 +66,7 @@ runs:
           } > "$REPORT"
         else
           {
+            echo '<!-- triagekit -->'
             echo '### triagekit report'
             echo
             echo '**Issue quality**'
@@ -81,10 +83,25 @@ runs:
         cat "$REPORT"
         if [ "$DO_COMMENT" = "true" ]; then
           BODY=$(jq -Rs '{body: .}' < "$REPORT")
-          curl -sf -X POST \
+          # sticky: update an existing triagekit comment instead of reposting
+          EXISTING=$(curl -sf \
             -H "Authorization: Bearer $GITHUB_TOKEN" \
             -H "Accept: application/vnd.github+json" \
-            "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/issues/$NUMBER/comments" \
-            -d "$BODY" > /dev/null
-          echo "triagekit: comment posted on #$NUMBER"
+            "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/issues/$NUMBER/comments?per_page=100" \
+            | jq -r '[.[] | select(.body | contains("<!-- triagekit -->"))][0].id // empty')
+          if [ -n "$EXISTING" ]; then
+            curl -sf -X PATCH \
+              -H "Authorization: Bearer $GITHUB_TOKEN" \
+              -H "Accept: application/vnd.github+json" \
+              "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/issues/comments/$EXISTING" \
+              -d "$BODY" > /dev/null
+            echo "triagekit: updated existing comment on #$NUMBER"
+          else
+            curl -sf -X POST \
+              -H "Authorization: Bearer $GITHUB_TOKEN" \
+              -H "Accept: application/vnd.github+json" \
+              "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/issues/$NUMBER/comments" \
+              -d "$BODY" > /dev/null
+            echo "triagekit: comment posted on #$NUMBER"
+          fi
         fi

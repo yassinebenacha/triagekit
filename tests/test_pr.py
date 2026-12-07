@@ -51,3 +51,23 @@ def test_llm_attached_when_requested(monkeypatch):
     monkeypatch.setattr(llm, "review_pr", lambda **k: {"verdict": "unclear", "problems": [], "summary": "s", "model": "m"})
     r = analyze_pr(FakeClient(), "o/r", 3, use_llm=True)
     assert r.llm["verdict"] == "unclear"
+
+
+def test_config_thresholds_and_toggles():
+    pr = {"title": "update", "body": "", "user": {"login": "x"},
+          "additions": 150, "deletions": 10, "changed_files": 3, "html_url": "u"}
+    files = [{"filename": "src/f.py", "status": "modified", "patch": "x"}]
+    from triagekit.config import load_config
+    import json, tempfile, pathlib
+    with tempfile.TemporaryDirectory() as d:
+        p = pathlib.Path(d) / "cfg.json"
+        p.write_text(json.dumps({
+            "large_diff_threshold": 100,
+            "flags": {"generic_title": False, "empty_description": False},
+        }))
+        cfg = load_config(str(p))
+    r = analyze_pr(FakeClient(pr=pr, files=files), "o/r", 4, config=cfg)
+    assert any("very large diff" in f for f in r.flags)  # 160 > 100 now
+    assert "generic title says nothing about the change" not in r.flags
+    assert "empty or boilerplate description" not in r.flags
+    assert "no linked issue (no 'fixes #N')" in r.flags

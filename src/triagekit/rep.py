@@ -20,6 +20,7 @@ class Reputation:
     merged_prs: int
     recent_prs_90d: int
     repos_touched: int  # distinct repos among the last 100 PRs
+    avg_comments: float = 0.0  # mean comments on the last 100 PRs (review-depth proxy)
     reasons: list[str] = field(default_factory=list)
 
     @property
@@ -49,7 +50,9 @@ class Reputation:
             "merged_prs": self.merged_prs,
             "merge_rate": round(self.merge_rate, 3),
             "recent_prs_90d": self.recent_prs_90d,
+            "prs_per_week_90d": round(self.recent_prs_90d / 13, 1),
             "repos_touched_last_100_prs": self.repos_touched,
+            "avg_comments_last_100_prs": self.avg_comments,
             "reasons": self.reasons,
         }
 
@@ -73,6 +76,7 @@ def build_reputation(client, username: str, *, now: "datetime | None" = None) ->
         "q": f"type:pr author:{username}", "per_page": 100, "sort": "created", "order": "desc",
     }).get("items", [])
     repos = len({item["repository_url"] for item in sample})
+    avg_comments = round(sum(item.get("comments", 0) for item in sample) / len(sample), 1) if sample else 0.0
 
     rep = Reputation(
         username=username,
@@ -83,6 +87,7 @@ def build_reputation(client, username: str, *, now: "datetime | None" = None) ->
         merged_prs=merged,
         recent_prs_90d=recent,
         repos_touched=repos,
+        avg_comments=avg_comments,
     )
     if total:
         rep.reasons.append(
@@ -95,4 +100,8 @@ def build_reputation(client, username: str, *, now: "datetime | None" = None) ->
         rep.reasons.append("many PRs but almost none merged: classic spray pattern")
     if rep.classification == "established contributor":
         rep.reasons.append("most PRs get merged: history suggests good-faith contributor")
+    if sample:
+        rep.reasons.append(f"average {avg_comments} comments per PR (review-depth proxy)")
+        if recent >= 20 and avg_comments < 1:
+            rep.reasons.append("high volume but PRs draw almost no review engagement")
     return rep

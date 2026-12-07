@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "triagekit"
-version = "0.2.0"
+version = "0.3.0"
 description = "Triage tools for open-source maintainers: contributor reputation and issue quality scoring"
 readme = "README.md"
 requires-python = ">=3.9"

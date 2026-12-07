@@ -115,9 +115,13 @@ def fetch_issues(client, repo: str, state: str = "open", limit: int = 50) -> lis
     return out[:limit]
 
 
-def triage_issues(client, repo: str, state: str = "open", limit: int = 50) -> list[IssueReport]:
+def triage_issues(client, repo: str, state: str = "open", limit: int = 50,
+                  config: "dict | None" = None) -> list[IssueReport]:
+    from .config import load_config
+
+    cfg = config or load_config()
     issues = fetch_issues(client, repo, state, limit)
-    dup = find_duplicates(issues)
+    dup = find_duplicates(issues, threshold=cfg["duplicate_threshold"])
     reports = []
     for i in issues:
         r = score_issue(i)

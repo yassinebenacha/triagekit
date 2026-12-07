@@ -5,6 +5,7 @@ import argparse
 import json
 import sys
 
+from .config import load_config
 from .gh import GitHubClient, GitHubError
 from .issues import triage_issues
 from .pr import analyze_pr
@@ -39,7 +40,8 @@ def _cmd_rep(args) -> int:
 
 def _cmd_issues(args) -> int:
     try:
-        reports = triage_issues(_client(args), args.repo, state=args.state, limit=args.limit)
+        reports = triage_issues(_client(args), args.repo, state=args.state, limit=args.limit,
+                                config=load_config(args.config))
     except GitHubError as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
@@ -58,7 +60,9 @@ def _cmd_issues(args) -> int:
 
 def _cmd_pr(args) -> int:
     try:
-        report = analyze_pr(_client(args), args.repo, args.number, use_llm=args.llm)
+        use_llm = True if args.llm else None
+        report = analyze_pr(_client(args), args.repo, args.number, use_llm=use_llm,
+                            config=load_config(args.config))
     except GitHubError as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
@@ -100,6 +104,7 @@ def main(argv=None) -> int:
     r = sub.add_parser("rep", help="cross-project contributor reputation")
     r.add_argument("username")
     r.add_argument("--json", action="store_true")
+    r.add_argument("--config", help="path to triagekit.json (default: ./triagekit.json or .github/triagekit.json)")
     r.set_defaults(func=_cmd_rep)
 
     i = sub.add_parser("issues", help="score and dedupe open issues of a repo")
@@ -108,6 +113,7 @@ def main(argv=None) -> int:
     i.add_argument("--limit", type=int, default=50)
     i.add_argument("--explain", action="store_true")
     i.add_argument("--json", action="store_true")
+    i.add_argument("--config", help="path to triagekit.json")
     i.set_defaults(func=_cmd_issues)
 
     p = sub.add_parser("pr", help="triage a pull request (deterministic signals, optional LLM review)")
@@ -116,6 +122,7 @@ def main(argv=None) -> int:
     p.add_argument("--llm", action="store_true",
                    help="add an advisory LLM review (needs TRIAGEKIT_LLM_API_KEY)")
     p.add_argument("--json", action="store_true")
+    p.add_argument("--config", help="path to triagekit.json")
     p.set_defaults(func=_cmd_pr)
 
     args = parser.parse_args(argv)
