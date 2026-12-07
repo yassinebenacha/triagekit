@@ -20,6 +20,9 @@ gives maintainers the two signals they asked for:
    plus an **optional advisory LLM review** that judges whether the diff
    plausibly does what the PR claims and flags references to functions that
    don't appear to exist.
+4. **`triagekit digest --repo owner/name [--since 7d]`** — a markdown digest of
+   the whole queue: counts by classification, most actionable reports, likely
+   needs-info, probable duplicates. Built for weekly maintainer sweeps.
 
 Python 3.9+, standard library only, MIT licensed. The core is deterministic
 and free; the LLM review is opt-in and works with any OpenAI-compatible
@@ -124,15 +127,15 @@ disable checks. Full reference: [docs/USAGE.md](docs/USAGE.md).
 
 ## Roadmap
 
-- Batch issue digests
 - Review-cycle depth (average rounds to merge) once GraphQL is added
-- SARIF/markdown output for other CI surfaces
+- SARIF output for other CI surfaces
+- Optional Action step that posts the weekly digest to a pinned issue
 
 ## Development
 
 ```bash
 pip install pytest
-PYTHONPATH=src python -m pytest        # 26 tests
+PYTHONPATH=src python -m pytest        # 30 tests
 ```
 
 ## License

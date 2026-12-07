@@ -6,6 +6,7 @@ import json
 import sys
 
 from .config import load_config
+from .digest import build_digest
 from .gh import GitHubClient, GitHubError
 from .issues import triage_issues
 from .pr import analyze_pr
@@ -91,6 +92,17 @@ def _cmd_pr(args) -> int:
     return 0
 
 
+def _cmd_digest(args) -> int:
+    try:
+        out = build_digest(_client(args), args.repo, state=args.state, limit=args.limit,
+                           since=args.since, config=load_config(args.config))
+    except (GitHubError, ValueError) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
+    print(out)
+    return 0
+
+
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(
         prog="triagekit",
@@ -124,6 +136,14 @@ def main(argv=None) -> int:
     p.add_argument("--json", action="store_true")
     p.add_argument("--config", help="path to triagekit.json")
     p.set_defaults(func=_cmd_pr)
+
+    d = sub.add_parser("digest", help="markdown digest of the triage queue")
+    d.add_argument("--repo", required=True, help="owner/name")
+    d.add_argument("--state", default="open", choices=["open", "closed", "all"])
+    d.add_argument("--limit", type=int, default=200)
+    d.add_argument("--since", help="only issues created within e.g. 7d or 24h")
+    d.add_argument("--config", help="path to triagekit.json")
+    d.set_defaults(func=_cmd_digest)
 
     args = parser.parse_args(argv)
     return args.func(args)
