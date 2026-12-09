@@ -92,13 +92,9 @@ def analyze_pr(client, repo: str, number: int, *, use_llm: "bool | None" = None,
     if flags_on["no_linked_issue"] and not report.linked_issues:
         report.flags.append("no linked issue (no 'fixes #N')")
 
-    def is_test(name: str) -> bool:
-        base = name.rsplit("/", 1)[-1]
-        return "test" in base.lower() or "/tests/" in f"/{name}"
-
     names = [f.get("filename", "") for f in files]
-    code_files = [n for n in names if not is_test(n)]
-    test_files = [n for n in names if is_test(n)]
+    code_files = [n for n in names if not _is_test_file(n)]
+    test_files = [n for n in names if _is_test_file(n)]
     if flags_on["no_tests"] and code_files and not test_files:
         report.flags.append("changes code but no test files")
 
@@ -114,3 +110,22 @@ def analyze_pr(client, repo: str, number: int, *, use_llm: "bool | None" = None,
             issue_context=issue_context, diff=diff_excerpt(files),
         )
     return report
+
+
+def _is_test_file(name: str) -> bool:
+    """Match test files by path and naming convention, not substrings.
+
+    True for tests/ directories, test_*.py, *_test.py, *.test.js and friends;
+    False for latest_contest.py or attestation.py.
+    """
+    parts = name.lower().split("/")
+    base = parts[-1]
+    stem = base.rsplit(".", 1)[0] if "." in base else base
+    return (
+        any(p in ("test", "tests", "__tests__") for p in parts[:-1])
+        or stem.startswith("test_")
+        or stem.endswith("_test")
+        or stem.endswith(".test")
+        or stem.endswith(".spec")
+        or base == "conftest.py"
+    )

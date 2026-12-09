@@ -20,4 +20,6 @@ jobs:
       - uses: yassinebenacha/triagekit@main
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
-          llm: "false"   # set "true" and add TRIAGEKIT_LLM_API_KEY to secrets for the LLM review
+          llm: "false"   # set "true" for the advisory LLM review
+          # llm-api-key: ${{ secrets.TRIAGEKIT_LLM_API_KEY }}   # needed when llm is "true":
+          # composite actions cannot read your secrets directly, so pass it as an input

@@ -101,7 +101,7 @@ jobs:
       - uses: yassinebenacha/triagekit@main
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
-          llm: "false"   # set "true" + TRIAGEKIT_LLM_API_KEY secret for the LLM review
+          llm: "false"   # set "true" + llm-api-key: ${{ secrets.TRIAGEKIT_LLM_API_KEY }} for the LLM review
 ```
 
 Full example in [examples/triage.yml](examples/triage.yml). The comment is

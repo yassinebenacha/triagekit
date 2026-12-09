@@ -71,3 +71,22 @@ def test_config_thresholds_and_toggles():
     assert "generic title says nothing about the change" not in r.flags
     assert "empty or boilerplate description" not in r.flags
     assert "no linked issue (no 'fixes #N')" in r.flags
+
+
+def test_is_test_file_conventions():
+    from triagekit.pr import _is_test_file
+    for t in ["tests/test_parser.py", "src/test_helpers.py", "test_app.py",
+              "foo_test.py", "component.test.js", "x.spec.ts", "pkg/__tests__/a.js",
+              "tests/conftest.py"]:
+        assert _is_test_file(t), t
+    for f in ["latest_contest.py", "attestation.py", "src/protest.py", "src/core.py"]:
+        assert not _is_test_file(f), f
+
+
+def test_contest_filename_does_not_suppress_no_tests_flag():
+    files = [
+        {"filename": "latest_contest.py", "status": "modified", "patch": "@@ x @@"},
+        {"filename": "src/core.py", "status": "modified", "patch": "@@ y @@"},
+    ]
+    r = analyze_pr(FakeClient(files=files), "o/r", 3)
+    assert "changes code but no test files" in r.flags

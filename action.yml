@@ -12,9 +12,21 @@ inputs:
     description: Token used for API calls and posting the comment (usually secrets.GITHUB_TOKEN).
     required: true
   llm:
-    description: Set to "true" to add the advisory LLM review (needs TRIAGEKIT_LLM_API_KEY in env/secrets).
+    description: Set to "true" to add the advisory LLM review (pass the key via llm-api-key).
     required: false
     default: "false"
+  llm-api-key:
+    description: API key for the advisory LLM review (pass ${{ secrets.TRIAGEKIT_LLM_API_KEY }}).
+    required: false
+    default: ""
+  llm-base-url:
+    description: Optional OpenAI-compatible base URL for the LLM review.
+    required: false
+    default: ""
+  llm-model:
+    description: Optional model name for the LLM review.
+    required: false
+    default: ""
   comment:
     description: Set to "false" to only print the report to the log instead of commenting.
     required: false
@@ -32,9 +44,9 @@ runs:
         GITHUB_TOKEN: ${{ inputs.github-token }}
         LLM: ${{ inputs.llm }}
         DO_COMMENT: ${{ inputs.comment }}
-        TRIAGEKIT_LLM_API_KEY: ${{ env.TRIAGEKIT_LLM_API_KEY }}
-        TRIAGEKIT_LLM_BASE_URL: ${{ env.TRIAGEKIT_LLM_BASE_URL }}
-        TRIAGEKIT_LLM_MODEL: ${{ env.TRIAGEKIT_LLM_MODEL }}
+        TRIAGEKIT_LLM_API_KEY: ${{ inputs.llm-api-key || env.TRIAGEKIT_LLM_API_KEY }}
+        TRIAGEKIT_LLM_BASE_URL: ${{ inputs.llm-base-url || env.TRIAGEKIT_LLM_BASE_URL }}
+        TRIAGEKIT_LLM_MODEL: ${{ inputs.llm-model || env.TRIAGEKIT_LLM_MODEL }}
       run: |
         set -e
         NUMBER=$(jq -r '.pull_request.number // .issue.number // empty' "$GITHUB_EVENT_PATH")
