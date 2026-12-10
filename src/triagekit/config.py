@@ -33,9 +33,32 @@ _TOP_KEYS = set(DEFAULTS) - {"flags", "llm"}
 _FLAG_KEYS = set(DEFAULTS["flags"])
 _LLM_KEYS = set(DEFAULTS["llm"])
 
+# Expected type per scalar key. A JSON typo like "1000" instead of 1000 used to
+# reach the comparison and crash with a traceback mid-run, so values are checked
+# here and a wrong type keeps the default with a warning.
+_SCALAR_TYPES = {
+    "large_diff_threshold": (int,),
+    "min_body_length": (int,),
+    "duplicate_threshold": (int, float),
+}
+
 
 def _warn(msg: str) -> None:
     print(f"triagekit config: {msg}", file=sys.stderr)
+
+
+def _typed(cfg: dict, key: str, value) -> None:
+    """Assign a scalar config value when its type is right, else warn."""
+    types = _SCALAR_TYPES[key]
+    ok = isinstance(value, types) and not (isinstance(value, bool) and bool not in types)
+    if not ok:
+        want = " or ".join(t.__name__ for t in types)
+        _warn(f"'{key}' must be {want}, got {type(value).__name__}; keeping default {cfg[key]!r}")
+        return
+    if key == "duplicate_threshold" and not 0 <= value <= 1:
+        _warn(f"'duplicate_threshold' must be between 0 and 1, got {value}; keeping default {cfg[key]!r}")
+        return
+    cfg[key] = value
 
 
 def load_config(path: "str | None" = None) -> dict:
@@ -59,19 +82,28 @@ def load_config(path: "str | None" = None) -> dict:
         return cfg
     for key, value in data.items():
         if key in _TOP_KEYS:
-            cfg[key] = value
+            _typed(cfg, key, value)
         elif key == "flags" and isinstance(value, dict):
             for fk, fv in value.items():
-                if fk in _FLAG_KEYS:
-                    cfg["flags"][fk] = bool(fv)
-                else:
+                if fk not in _FLAG_KEYS:
                     _warn(f"unknown flag '{fk}' ignored")
+                elif not isinstance(fv, bool):
+                    _warn(f"flag '{fk}' must be true or false, got {type(fv).__name__}; "
+                          f"keeping default {cfg['flags'][fk]!r}")
+                else:
+                    cfg["flags"][fk] = fv
         elif key == "llm" and isinstance(value, dict):
             for lk, lv in value.items():
-                if lk in _LLM_KEYS:
-                    cfg["llm"][lk] = lv
-                else:
+                if lk not in _LLM_KEYS:
                     _warn(f"unknown llm key '{lk}' ignored")
+                elif lk == "enabled" and not isinstance(lv, bool):
+                    _warn(f"llm.enabled must be true or false, got {type(lv).__name__}; "
+                          f"keeping default {cfg['llm']['enabled']!r}")
+                elif lk == "model" and lv is not None and not isinstance(lv, str):
+                    _warn(f"llm.model must be a string, got {type(lv).__name__}; "
+                          f"keeping default {cfg['llm']['model']!r}")
+                else:
+                    cfg["llm"][lk] = lv
         else:
             _warn(f"unknown key '{key}' ignored")
     return cfg

@@ -49,3 +49,50 @@ def test_triage_issues_sorts_and_marks_dupes():
     assert reports[0].number == 1
     by_num = {r.number: r for r in reports}
     assert by_num[3].duplicate_of == 1
+
+
+class PagingClient:
+    """Mimics the issues endpoint: PRs are returned and count toward per_page."""
+
+    def __init__(self, total=200, pr_every=2):
+        self.total = total
+        self.pr_every = pr_every
+        self.pages = 0
+
+    def get(self, path, params=None):
+        per_page, page = params["per_page"], params["page"]
+        self.pages += 1
+        start = (page - 1) * per_page + 1
+        batch = []
+        for n in range(start, start + per_page):
+            if n > self.total:
+                break
+            batch.append({"number": n, **({"pull_request": {}} if n % self.pr_every == 0 else {})})
+        return batch
+
+
+def test_fetch_issues_pages_until_limit_despite_prs():
+    from triagekit.issues import fetch_issues
+    c = PagingClient()
+    got = fetch_issues(c, "o/r", limit=60)
+    assert len(got) == 60
+    assert all("pull_request" not in i for i in got)
+    assert c.pages >= 2
+
+
+def test_fetch_issues_stops_when_repo_is_exhausted():
+    from triagekit.issues import fetch_issues
+    c = PagingClient(total=5, pr_every=99)
+    assert len(fetch_issues(c, "o/r", limit=50)) == 5
+
+
+def test_duplicate_uses_closest_match_not_first():
+    base = "parser crash startup config file version traceback error output"
+    weak = base + " alpha beta gamma delta epsilon zeta eta theta"
+    lst = [
+        {"number": 3, "title": "parser crash", "body": weak},
+        {"number": 40, "title": "parser crash", "body": base},
+        {"number": 41, "title": "parser crash", "body": base},
+    ]
+    dup = find_duplicates(lst, threshold=0.5)
+    assert dup[41] == 40  # near-identical #40, not the weak earlier #3

@@ -30,12 +30,13 @@ def _extract_json(text: str) -> dict:
     return json.loads(text[start:end + 1])
 
 
-def review_pr(pr_title: str, pr_body: str, issue_context: str, diff: str) -> dict:
+def review_pr(pr_title: str, pr_body: str, issue_context: str, diff: str,
+              model: "str | None" = None) -> dict:
     api_key = os.environ.get("TRIAGEKIT_LLM_API_KEY")
     if not api_key:
         raise RuntimeError("TRIAGEKIT_LLM_API_KEY is not set")
     base = os.environ.get("TRIAGEKIT_LLM_BASE_URL", "https://api.openai.com/v1").rstrip("/")
-    model = os.environ.get("TRIAGEKIT_LLM_MODEL", "gpt-4o-mini")
+    model = model or os.environ.get("TRIAGEKIT_LLM_MODEL", "gpt-4o-mini")
 
     prompt = (
         "You are reviewing a pull request for an overloaded open-source maintainer.\n"

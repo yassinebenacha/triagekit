@@ -90,3 +90,23 @@ def test_contest_filename_does_not_suppress_no_tests_flag():
     ]
     r = analyze_pr(FakeClient(files=files), "o/r", 3)
     assert "changes code but no test files" in r.flags
+
+
+def test_config_model_is_passed_not_written_to_env(monkeypatch):
+    import os
+    import triagekit.llm as llm
+    seen = {}
+
+    def fake_review_pr(**kwargs):
+        seen.update(kwargs)
+        return {"verdict": "unclear", "problems": [], "summary": "s", "model": "m"}
+
+    monkeypatch.setattr(llm, "review_pr", fake_review_pr)
+    monkeypatch.delenv("TRIAGEKIT_LLM_MODEL", raising=False)
+    cfg = {"large_diff_threshold": 1000, "min_body_length": 50, "duplicate_threshold": 0.55,
+           "flags": {"empty_description": True, "generic_title": True, "large_diff": True,
+                     "no_linked_issue": True, "no_tests": True},
+           "llm": {"enabled": False, "model": "cfg-model"}}
+    analyze_pr(FakeClient(), "o/r", 3, use_llm=True, config=cfg)
+    assert seen["model"] == "cfg-model"
+    assert "TRIAGEKIT_LLM_MODEL" not in os.environ

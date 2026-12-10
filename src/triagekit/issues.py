@@ -81,35 +81,53 @@ def score_issue(issue: dict) -> IssueReport:
 
 
 def find_duplicates(issues: list[dict], threshold: float = 0.55) -> dict:
-    """Map issue number -> probable duplicate-of number (earlier issue wins)."""
+    """Map issue number -> probable duplicate-of number.
+
+    The closest earlier issue wins, not the first one above the threshold: a
+    weak match to #3 should not beat a near-identical match to #40. Ties go to
+    the older issue.
+    """
     toks = {i["number"]: tokens(f"{i.get('title') or ''}\n{i.get('body') or ''}") for i in issues}
     dup: dict[int, int] = {}
     nums = sorted(toks)
     for a_i, a in enumerate(nums):
         if not toks[a]:
             continue
+        best: "int | None" = None
+        best_sim = 0.0
         for b in nums[:a_i]:
             if not toks[b]:
                 continue
             inter = len(toks[a] & toks[b])
             union = len(toks[a] | toks[b])
-            if union and inter / union >= threshold:
-                dup[a] = b
-                break
+            if not union:
+                continue
+            sim = inter / union
+            if sim >= threshold and sim > best_sim:
+                best, best_sim = b, sim
+        if best is not None:
+            dup[a] = best
     return dup
 
 
 def fetch_issues(client, repo: str, state: str = "open", limit: int = 50) -> list[dict]:
+    """Fetch up to `limit` issues.
+
+    Pull requests come back from the issues endpoint and count toward the page
+    size, so page until the filtered count reaches the limit; comparing the
+    batch size to a hard-coded 100 stopped early and under-delivered.
+    """
     out: list[dict] = []
     page = 1
+    per_page = min(100, max(1, limit))
     while len(out) < limit:
         batch = client.get(f"/repos/{repo}/issues", {
-            "state": state, "per_page": min(100, limit), "page": page,
+            "state": state, "per_page": per_page, "page": page,
         })
         if not batch:
             break
         out.extend(i for i in batch if "pull_request" not in i)
-        if len(batch) < 100:
+        if len(batch) < per_page:
             break
         page += 1
     return out[:limit]

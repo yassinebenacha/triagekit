@@ -66,8 +66,6 @@ def analyze_pr(client, repo: str, number: int, *, use_llm: "bool | None" = None,
     cfg = config or load_config()
     if use_llm is None:
         use_llm = bool(cfg["llm"]["enabled"])
-    if cfg["llm"]["model"] and "TRIAGEKIT_LLM_MODEL" not in __import__("os").environ:
-        __import__("os").environ["TRIAGEKIT_LLM_MODEL"] = cfg["llm"]["model"]
     flags_on = cfg["flags"]
 
     pr = client.get(f"/repos/{repo}/pulls/{number}")
@@ -108,6 +106,7 @@ def analyze_pr(client, repo: str, number: int, *, use_llm: "bool | None" = None,
         report.llm = review_pr(
             pr_title=title, pr_body=body[:3000],
             issue_context=issue_context, diff=diff_excerpt(files),
+            model=cfg["llm"]["model"],
         )
     return report
 
