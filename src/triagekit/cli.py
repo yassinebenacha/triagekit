@@ -11,6 +11,7 @@ from .gh import GitHubClient, GitHubError
 from .issues import triage_issues
 from .pr import analyze_pr
 from .rep import build_reputation
+from . import sarif
 
 
 def _client(args) -> GitHubClient:
@@ -49,6 +50,9 @@ def _cmd_issues(args) -> int:
     if args.json:
         print(json.dumps([r.to_dict() for r in reports], indent=2))
         return 0
+    if args.sarif:
+        print(sarif.dumps(sarif.issues_sarif(reports, args.repo)))
+        return 0
     print(f"{'score':>5}  {'#':>6}  {'class':<19} title")
     for r in reports:
         dup = f" (dup of #{r.duplicate_of})" if r.duplicate_of else ""
@@ -72,6 +76,9 @@ def _cmd_pr(args) -> int:
         return 2
     if args.json:
         print(json.dumps(report.to_dict(), indent=2))
+        return 0
+    if args.sarif:
+        print(sarif.dumps(sarif.pr_sarif(report, args.repo)))
         return 0
     print(f"PR #{report.number}: {report.title} (by {report.author})")
     print(f"  +{report.additions}/-{report.deletions} across {report.files_changed} files"
@@ -125,6 +132,8 @@ def main(argv=None) -> int:
     i.add_argument("--limit", type=int, default=50)
     i.add_argument("--explain", action="store_true")
     i.add_argument("--json", action="store_true")
+    i.add_argument("--sarif", action="store_true",
+                   help="emit SARIF 2.1.0 for CI and code-scanning dashboards")
     i.add_argument("--config", help="path to triagekit.json")
     i.set_defaults(func=_cmd_issues)
 
@@ -134,6 +143,8 @@ def main(argv=None) -> int:
     p.add_argument("--llm", action="store_true",
                    help="add an advisory LLM review (needs TRIAGEKIT_LLM_API_KEY)")
     p.add_argument("--json", action="store_true")
+    p.add_argument("--sarif", action="store_true",
+                   help="emit SARIF 2.1.0 for CI and code-scanning dashboards")
     p.add_argument("--config", help="path to triagekit.json")
     p.set_defaults(func=_cmd_pr)
 

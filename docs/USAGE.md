@@ -16,21 +16,36 @@ Cross-project contributor reputation from public GitHub data.
 Every classification lists its reasons. "no PR history" is neutral: new
 contributors are not penalized for being new.
 
-### `triagekit issues --repo o/r [--state open|closed|all] [--limit N] [--explain] [--json] [--config PATH]`
+### `triagekit issues --repo o/r [--state open|closed|all] [--limit N] [--explain] [--json] [--sarif] [--config PATH]`
 
 Scores open issues 0-100 (repro steps, versions, logs, description length,
 author association, discussion) and marks probable duplicates
 (token-overlap similarity). Sorted best-first.
 
-### `triagekit pr --repo o/r --number N [--llm] [--json] [--config PATH]`
+### `triagekit pr --repo o/r --number N [--llm] [--json] [--sarif] [--config PATH]`
 
 Deterministic signals: empty/boilerplate description, generic title, very
 large diff, no linked issue, code changed without tests. With `--llm`, an
 advisory model review is added (verdict + specific problems + summary).
 
 The LLM review needs `TRIAGEKIT_LLM_API_KEY` (any OpenAI-compatible endpoint;
-`TRIAGEKIT_LLM_BASE_URL`, `TRIAGEKIT_LLM_MODEL` optional). If the call fails,
-the deterministic report still prints. Keys come from the environment only.
+`TRIAGEKIT_LLM_BASE_URL`, `TRIAGEKIT_LLM_MODEL` optional, or `llm.model` in
+`triagekit.json`). If the call fails, the deterministic report still prints.
+Keys come from the environment only.
+
+### SARIF output
+
+`issues --sarif` and `pr --sarif` emit SARIF 2.1.0 instead of text, for code
+scanning and security dashboards:
+
+```bash
+triagekit issues --repo o/r --limit 100 --sarif > triagekit.sarif
+```
+
+Results point at the issue or PR URL. Rule ids: TK101 issue needs info, TK102
+probable duplicate, TK201-TK205 PR flags, TK206 advisory LLM concern. Level is
+`warning` for a probable duplicate and `note` for everything else, so a SARIF
+consumer can annotate without gating a merge on heuristics.
 
 ## Configuration
 

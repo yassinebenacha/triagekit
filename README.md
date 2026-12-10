@@ -131,14 +131,17 @@ disable checks. Full reference: [docs/USAGE.md](docs/USAGE.md).
 ## Roadmap
 
 - Review-cycle depth (average rounds to merge) once GraphQL is added
-- SARIF output for other CI surfaces
 - Optional Action step that posts the weekly digest to a pinned issue
+- GraphQL client, so large repos need fewer REST calls
+
+`--sarif` output for code-scanning and security dashboards has shipped
+(`triagekit issues --repo o/r --sarif`).
 
 ## Development
 
 ```bash
 pip install pytest
-PYTHONPATH=src python -m pytest        # 44 tests
+PYTHONPATH=src python -m pytest        # 48 tests
 ```
 
 Contributions are welcome - see [CONTRIBUTING.md](CONTRIBUTING.md) for setup

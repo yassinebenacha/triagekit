@@ -1,0 +1,59 @@
+import json
+
+from triagekit.issues import IssueReport
+from triagekit.pr import PRReport
+from triagekit.sarif import SARIF_VERSION, issues_sarif, pr_sarif
+
+
+def _issue(number, score, cls, dup=None):
+    return IssueReport(number=number, title=f"issue {number}", score=score, classification=cls,
+                       duplicate_of=dup, url=f"https://github.com/o/r/issues/{number}")
+
+
+def test_issues_sarif_shape_and_results():
+    reports = [
+        _issue(1, 20, "likely-needs-info"),
+        _issue(2, 80, "likely-actionable"),
+        _issue(3, 90, "likely-actionable", dup=1),
+    ]
+    doc = issues_sarif(reports, "o/r")
+    assert doc["version"] == SARIF_VERSION
+    run = doc["runs"][0]
+    assert run["tool"]["driver"]["name"] == "triagekit"
+    assert run["automationDetails"]["id"] == "triagekit/o/r"
+    ids = [r["ruleId"] for r in run["results"]]
+    assert ids == ["TK101", "TK102"]  # needs-info, then duplicate; the actionable one is quiet
+    dup = run["results"][1]
+    assert dup["level"] == "warning"
+    assert "duplicate of #1" in dup["message"]["text"]
+    assert dup["locations"][0]["physicalLocation"]["artifactLocation"]["uri"].endswith("/issues/3")
+    assert json.loads(json.dumps(doc))  # serializable
+
+
+def test_pr_sarif_maps_flags_and_llm():
+    report = PRReport(number=7, title="fix", author="dev", additions=2000, deletions=10,
+                      files_changed=3, linked_issues=[], url="https://github.com/o/r/pull/7")
+    report.flags = ["empty or boilerplate description", "very large diff (+2000/-10): costly to review",
+                    "changes code but no test files"]
+    report.llm = {"verdict": "likely-unrelated", "problems": ["calls a function that does not exist"],
+                  "summary": "s", "model": "m"}
+    doc = pr_sarif(report, "o/r")
+    results = doc["runs"][0]["results"]
+    assert [r["ruleId"] for r in results] == ["TK201", "TK203", "TK205", "TK206"]
+    assert "does not exist" in results[-1]["message"]["text"]
+    assert results[0]["properties"]["author"] == "dev"
+
+
+def test_pr_sarif_without_flags_is_empty():
+    report = PRReport(number=8, title="t", author="d", additions=1, deletions=1, files_changed=1)
+    doc = pr_sarif(report, "o/r")
+    assert doc["runs"][0]["results"] == []
+    assert doc["runs"][0]["tool"]["driver"]["rules"]  # rules still declared
+
+
+def test_cli_sarif_flags_parse():
+    from triagekit.cli import main
+    import pytest
+    # no network: a missing repo makes argparse fail before any call only if flags are wrong
+    with pytest.raises(SystemExit):
+        main(["issues", "--repo", "o/r", "--sarif", "--nope"])

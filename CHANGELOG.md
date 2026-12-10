@@ -1,0 +1,59 @@
+# Changelog
+
+## 0.5.0 (unreleased)
+
+### Added
+
+- `--sarif` output for `issues` and `pr`: SARIF 2.1.0 for code-scanning and
+  security dashboards. Rule ids TK101/TK102 (issue needs info, probable
+  duplicate) and TK201-TK206 (PR flags, advisory LLM concern).
+- Action inputs `llm-api-key`, `llm-base-url`, `llm-model`. A composite action
+  cannot read repository secrets from `env`, so the documented `llm: "true"`
+  used to run without the key and silently skip the review.
+- `CONTRIBUTING.md`, `SECURITY.md`, and this changelog.
+
+### Fixed
+
+- Test-file detection matched any filename containing "test", so
+  `latest_contest.py` or `attestation.py` counted as tests and suppressed the
+  "code changed without tests" flag. Now matched by path segment and naming
+  convention.
+- Config values are type-checked: `"large_diff_threshold": "1000"` used to
+  crash mid-run with a traceback; wrong types now warn and keep the default.
+  Flags must be real booleans, `llm.model` a string, `duplicate_threshold`
+  within 0..1.
+- Rate limits are retried using `Retry-After` or `X-RateLimit-Reset` (up to two
+  retries, 60s cap), and the error says when it gave up on a rate limit.
+- `issues --limit N` under-delivered when the repo had many PRs: paging stopped
+  at the first short page instead of counting filtered issues.
+- Duplicate detection kept the first earlier issue above the threshold instead
+  of the closest match, so a weak match to #3 could beat a near-identical #40.
+- `llm.model` from `triagekit.json` is passed to the review call instead of
+  being written into `os.environ` for the rest of the process.
+- `urllib.error` is imported explicitly rather than relying on
+  `urllib.request` having imported it.
+
+### Docs
+
+- README attributes the curl figure to Daniel Stenberg's own post, and says
+  security reports rather than bug reports, which is what curl measured.
+- `docs/VALIDATION.md` is retitled as a dated research note instead of an
+  internal "project validation, private until approved" page.
+
+## 0.4.0
+
+- `digest` command with `--since` filter, batch issue digests.
+
+## 0.3.0
+
+- Policy config via `triagekit.json` (unknown keys warn), review-depth signals
+  in `rep`, PR files pagination, sticky Action comments, USAGE/DESIGN docs.
+
+## 0.2.0
+
+- `pr` triage (deterministic signals + advisory LLM review), composite GitHub
+  Action.
+
+## 0.1.0
+
+- Initial: `rep` and `issues`.
