@@ -1,9 +1,19 @@
 """SARIF 2.1.0 output, so triage results can ride along in CI.
 
-GitHub code scanning, Azure DevOps and most security dashboards ingest SARIF.
-Triage findings are not tied to a source file, so each result points at the
-issue or pull request URL with `startLine: 1`; the rule id says what triagekit
-saw and `properties` carries the numbers behind it.
+Where a result points matters to the consumer:
+
+- A PR result is anchored at a changed file in the repository (line 1), which
+  is what GitHub code scanning needs to display an alert. The PR URL stays in
+  `properties`.
+- An issue is not a file, so an issue result carries a logical location
+  (`issue #N`) and its URL in `properties`. GitHub code scanning requires a
+  file location and will not ingest those results; they are for dashboards that
+  accept logical locations (Azure DevOps, DefectDojo, SIEM ingestion).
+
+An absolute URL in `artifactLocation.uri` looks like a file path to GitHub: it
+converts it to a relative path, finds no such file, and rejects the upload when
+the URI scheme does not match the checkout root. That is why the URL is never
+used as the artifact location.
 
 Nothing here decides anything: a SARIF consumer may annotate a PR, and a human
 still decides.
@@ -82,13 +92,19 @@ _PR_FLAG_RULES = (
 )
 
 
-def _location(url: str) -> list:
+def _file_location(path: str) -> list:
+    """A location code scanning can map to a committed file (repo-relative)."""
     return [{
         "physicalLocation": {
-            "artifactLocation": {"uri": url or "unknown"},
+            "artifactLocation": {"uri": path},
             "region": {"startLine": 1},
         }
     }]
+
+
+def _logical_location(name: str) -> list:
+    """A location for something that is not a file, such as an issue."""
+    return [{"logicalLocations": [{"fullyQualifiedName": name, "kind": "resource"}]}]
 
 
 def _envelope(repo: str, rules: list, results: list) -> dict:
@@ -112,8 +128,8 @@ def issues_sarif(reports: list, repo: str) -> dict:
                 "ruleId": "TK102",
                 "level": "warning",
                 "message": {"text": f"#{r.number} {r.title} looks like a duplicate of #{r.duplicate_of}"},
-                "locations": _location(r.url),
-                "properties": {"number": r.number, "score": r.score,
+                "locations": _logical_location(f"issue #{r.number}"),
+                "properties": {"number": r.number, "score": r.score, "url": r.url,
                                "classification": r.classification, "duplicate_of": r.duplicate_of},
             })
         elif r.classification == "likely-needs-info":
@@ -121,8 +137,8 @@ def issues_sarif(reports: list, repo: str) -> dict:
                 "ruleId": "TK101",
                 "level": "note",
                 "message": {"text": f"#{r.number} {r.title} needs more information (score {r.score}/100)"},
-                "locations": _location(r.url),
-                "properties": {"number": r.number, "score": r.score,
+                "locations": _logical_location(f"issue #{r.number}"),
+                "properties": {"number": r.number, "score": r.score, "url": r.url,
                                "classification": r.classification, "reasons": r.reasons},
             })
     return _envelope(repo, ISSUE_RULES, results)
@@ -131,6 +147,8 @@ def issues_sarif(reports: list, repo: str) -> dict:
 def pr_sarif(report, repo: str) -> dict:
     """SARIF for one PR: one result per deterministic flag, plus LLM concerns."""
     url = getattr(report, "url", "") or ""
+    anchor = next((f for f in getattr(report, "files", []) if f), None)
+    locations = _file_location(anchor) if anchor else _logical_location(f"pull #{report.number}")
     results = []
     for flag in report.flags:
         rule = next((rid for prefix, rid in _PR_FLAG_RULES if flag.startswith(prefix)), None)
@@ -140,8 +158,8 @@ def pr_sarif(report, repo: str) -> dict:
             "ruleId": rule,
             "level": "note",
             "message": {"text": flag},
-            "locations": _location(url),
-            "properties": {"number": report.number, "author": report.author,
+            "locations": locations,
+            "properties": {"number": report.number, "author": report.author, "url": url,
                            "additions": report.additions, "deletions": report.deletions},
         })
     llm = getattr(report, "llm", None) or {}
@@ -151,8 +169,8 @@ def pr_sarif(report, repo: str) -> dict:
             "level": "note",
             "message": {"text": f"Advisory review ({llm.get('verdict', 'unclear')}): "
                                 + "; ".join(llm["problems"])},
-            "locations": _location(url),
-            "properties": {"number": report.number, "model": llm.get("model"),
+            "locations": locations,
+            "properties": {"number": report.number, "url": url, "model": llm.get("model"),
                            "verdict": llm.get("verdict")},
         })
     return _envelope(repo, PR_RULES, results)

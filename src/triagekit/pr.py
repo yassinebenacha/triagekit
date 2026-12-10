@@ -25,6 +25,7 @@ class PRReport:
     flags: list = field(default_factory=list)
     llm: "dict | None" = None
     url: str = ""
+    files: list = field(default_factory=list)   # changed paths, for SARIF anchors
 
     def to_dict(self) -> dict:
         return {
@@ -32,6 +33,7 @@ class PRReport:
             "additions": self.additions, "deletions": self.deletions,
             "files_changed": self.files_changed, "linked_issues": self.linked_issues,
             "flags": self.flags, "llm": self.llm, "url": self.url,
+            "files": self.files,
         }
 
 
@@ -79,6 +81,7 @@ def analyze_pr(client, repo: str, number: int, *, use_llm: "bool | None" = None,
         files_changed=pr.get("changed_files", len(files)),
         linked_issues=sorted({int(n) for n in _LINKED.findall(body)}),
         url=pr.get("html_url", ""),
+        files=[f.get("filename", "") for f in files if f.get("filename")],
     )
 
     if flags_on["empty_description"] and len(body.strip()) < cfg["min_body_length"]:

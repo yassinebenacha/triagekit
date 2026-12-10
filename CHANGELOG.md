@@ -14,6 +14,14 @@
 
 ### Fixed
 
+- SARIF locations: a PR result is now anchored at the first changed file
+  (repo-relative, line 1) so GitHub code scanning can map the alert, and an
+  issue result uses a logical location plus the URL in `properties`, because an
+  issue is not a file. A URL in `artifactLocation.uri` was converted to a
+  relative path by code scanning, matched no file, and could reject the upload.
+- The README and example workflow pin the action to a commit SHA instead of
+  `@main`, with the reason: `pull_request_target` runs with your write token on
+  unreviewed PRs, so a branch or tag that can move is a supply-chain risk.
 - Test-file detection matched any filename containing "test", so
   `latest_contest.py` or `attestation.py` counted as tests and suppressed the
   "code changed without tests" flag. Now matched by path segment and naming

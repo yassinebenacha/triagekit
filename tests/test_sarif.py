@@ -26,13 +26,18 @@ def test_issues_sarif_shape_and_results():
     dup = run["results"][1]
     assert dup["level"] == "warning"
     assert "duplicate of #1" in dup["message"]["text"]
-    assert dup["locations"][0]["physicalLocation"]["artifactLocation"]["uri"].endswith("/issues/3")
+    # an issue is not a file: logical location plus the URL, never a URL as a path
+    loc = dup["locations"][0]
+    assert "physicalLocation" not in loc
+    assert loc["logicalLocations"][0]["fullyQualifiedName"] == "issue #3"
+    assert dup["properties"]["url"].endswith("/issues/3")
     assert json.loads(json.dumps(doc))  # serializable
 
 
 def test_pr_sarif_maps_flags_and_llm():
     report = PRReport(number=7, title="fix", author="dev", additions=2000, deletions=10,
-                      files_changed=3, linked_issues=[], url="https://github.com/o/r/pull/7")
+                      files_changed=3, linked_issues=[], url="https://github.com/o/r/pull/7",
+                      files=["src/core.py", "latest_contest.py"])
     report.flags = ["empty or boilerplate description", "very large diff (+2000/-10): costly to review",
                     "changes code but no test files"]
     report.llm = {"verdict": "likely-unrelated", "problems": ["calls a function that does not exist"],
@@ -42,6 +47,10 @@ def test_pr_sarif_maps_flags_and_llm():
     assert [r["ruleId"] for r in results] == ["TK201", "TK203", "TK205", "TK206"]
     assert "does not exist" in results[-1]["message"]["text"]
     assert results[0]["properties"]["author"] == "dev"
+    # anchored at a real repo-relative file so code scanning can map the alert
+    uri = results[0]["locations"][0]["physicalLocation"]["artifactLocation"]["uri"]
+    assert uri == "src/core.py"
+    assert results[0]["properties"]["url"].endswith("/pull/7")
 
 
 def test_pr_sarif_without_flags_is_empty():
@@ -49,6 +58,15 @@ def test_pr_sarif_without_flags_is_empty():
     doc = pr_sarif(report, "o/r")
     assert doc["runs"][0]["results"] == []
     assert doc["runs"][0]["tool"]["driver"]["rules"]  # rules still declared
+
+
+def test_pr_sarif_without_files_uses_logical_location():
+    report = PRReport(number=9, title="t", author="d", additions=1, deletions=1, files_changed=0)
+    report.flags = ["generic title says nothing about the change"]
+    doc = pr_sarif(report, "o/r")
+    loc = doc["runs"][0]["results"][0]["locations"][0]
+    assert "physicalLocation" not in loc
+    assert loc["logicalLocations"][0]["fullyQualifiedName"] == "pull #9"
 
 
 def test_cli_sarif_flags_parse():

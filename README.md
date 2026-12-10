@@ -101,7 +101,7 @@ jobs:
   triage:
     runs-on: ubuntu-latest
     steps:
-      - uses: yassinebenacha/triagekit@main
+      - uses: yassinebenacha/triagekit@443250f6114fe752a47dce1d813b867dbaa7781c
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
           llm: "false"   # set "true" + llm-api-key: ${{ secrets.TRIAGEKIT_LLM_API_KEY }} for the LLM review
@@ -110,6 +110,11 @@ jobs:
 Full example in [examples/triage.yml](examples/triage.yml). The comment is
 sticky: re-runs update it instead of reposting. triagekit comments; it never
 closes, labels or modifies anything.
+
+**Pin the commit SHA, not `@main`.** `pull_request_target` gives that job your
+repository's write token and it runs on pull requests you have not reviewed. A
+branch or tag that can move would let later commits run with that token before
+you have read them. Pin a SHA and bump it when you upgrade.
 
 ## Design principles
 
@@ -141,7 +146,7 @@ disable checks. Full reference: [docs/USAGE.md](docs/USAGE.md).
 
 ```bash
 pip install pytest
-PYTHONPATH=src python -m pytest        # 48 tests
+PYTHONPATH=src python -m pytest        # 49 tests
 ```
 
 Contributions are welcome - see [CONTRIBUTING.md](CONTRIBUTING.md) for setup

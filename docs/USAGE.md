@@ -42,10 +42,25 @@ scanning and security dashboards:
 triagekit issues --repo o/r --limit 100 --sarif > triagekit.sarif
 ```
 
-Results point at the issue or PR URL. Rule ids: TK101 issue needs info, TK102
-probable duplicate, TK201-TK205 PR flags, TK206 advisory LLM concern. Level is
-`warning` for a probable duplicate and `note` for everything else, so a SARIF
-consumer can annotate without gating a merge on heuristics.
+Rule ids: TK101 issue needs info, TK102 probable duplicate, TK201-TK205 PR
+flags, TK206 advisory LLM concern. Level is `warning` for a probable duplicate
+and `note` for everything else, so a SARIF consumer can annotate without gating
+a merge on heuristics.
+
+Where results point:
+
+- `pr --sarif` anchors each result at the first changed file in the repository
+  (line 1), which is what GitHub code scanning needs to show an alert. The PR
+  URL is in `properties.url`.
+- `issues --sarif` uses a logical location (`issue #25`) and puts the URL in
+  `properties.url`, because an issue is not a file. GitHub code scanning
+  requires a file location and will not ingest those results; use them with
+  dashboards that accept logical locations, or read the issue list from the
+  Action comment or `digest` instead.
+
+A URL is never used as the artifact location: GitHub converts absolute URIs to
+relative paths, finds no such file, and rejects the upload when the scheme does
+not match the checkout root.
 
 ## Configuration
 

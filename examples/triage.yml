@@ -1,6 +1,10 @@
 # Copy to .github/workflows/triage.yml in your repo.
 # triagekit comments a triage report on every new PR and issue. It never
 # closes, labels or modifies anything - it advises, you decide.
+#
+# The action is pinned to a commit SHA on purpose: pull_request_target hands
+# this job your repository's write token, so a branch or tag that can move
+# would run unreviewed code with it. Bump the SHA when you upgrade.
 name: triagekit
 
 on:
@@ -17,7 +21,7 @@ jobs:
   triage:
     runs-on: ubuntu-latest
     steps:
-      - uses: yassinebenacha/triagekit@main
+      - uses: yassinebenacha/triagekit@443250f6114fe752a47dce1d813b867dbaa7781c
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
           llm: "false"   # set "true" for the advisory LLM review
