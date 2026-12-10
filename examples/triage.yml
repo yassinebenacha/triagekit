@@ -21,7 +21,7 @@ jobs:
   triage:
     runs-on: ubuntu-latest
     steps:
-      - uses: yassinebenacha/triagekit@443250f6114fe752a47dce1d813b867dbaa7781c
+      - uses: yassinebenacha/triagekit@4892aea458b057b717b47008fcf44cb0f07e8928
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
           llm: "false"   # set "true" for the advisory LLM review

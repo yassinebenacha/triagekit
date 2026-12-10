@@ -1,6 +1,9 @@
 # Changelog
 
-## 0.5.0 (unreleased)
+## 0.5.0 - 2026-12-10
+
+The commit the README pins (`4892aea`) contains everything in this section.
+Nothing is published to PyPI; 0.5.0 is what `main` carries.
 
 ### Added
 
@@ -22,6 +25,9 @@
 - The README and example workflow pin the action to a commit SHA instead of
   `@main`, with the reason: `pull_request_target` runs with your write token on
   unreviewed PRs, so a branch or tag that can move is a supply-chain risk.
+- The SARIF anchor prefers a source file over a README, and percent-encodes the
+  path (`src/my file.py` becomes `src/my%20file.py`), so the location is a valid
+  URI that code scanning can match.
 - Test-file detection matched any filename containing "test", so
   `latest_contest.py` or `attestation.py` counted as tests and suppressed the
   "code changed without tests" flag. Now matched by path segment and naming

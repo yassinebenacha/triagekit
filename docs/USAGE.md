@@ -33,6 +33,11 @@ The LLM review needs `TRIAGEKIT_LLM_API_KEY` (any OpenAI-compatible endpoint;
 `triagekit.json`). If the call fails, the deterministic report still prints.
 Keys come from the environment only.
 
+`--json` prints one object: `number`, `title`, `author`, `additions`,
+`deletions`, `files_changed`, `linked_issues`, `flags` (list of strings),
+`llm` (or null), `url`, and `files` (the changed paths, in the order GitHub
+returned them; used as the SARIF anchor).
+
 ### SARIF output
 
 `issues --sarif` and `pr --sarif` emit SARIF 2.1.0 instead of text, for code

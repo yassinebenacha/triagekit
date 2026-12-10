@@ -101,7 +101,7 @@ jobs:
   triage:
     runs-on: ubuntu-latest
     steps:
-      - uses: yassinebenacha/triagekit@443250f6114fe752a47dce1d813b867dbaa7781c
+      - uses: yassinebenacha/triagekit@4892aea458b057b717b47008fcf44cb0f07e8928
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
           llm: "false"   # set "true" + llm-api-key: ${{ secrets.TRIAGEKIT_LLM_API_KEY }} for the LLM review
@@ -146,7 +146,7 @@ disable checks. Full reference: [docs/USAGE.md](docs/USAGE.md).
 
 ```bash
 pip install pytest
-PYTHONPATH=src python -m pytest        # 49 tests
+PYTHONPATH=src python -m pytest        # 51 tests
 ```
 
 Contributions are welcome - see [CONTRIBUTING.md](CONTRIBUTING.md) for setup

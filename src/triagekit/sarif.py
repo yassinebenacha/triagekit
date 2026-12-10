@@ -21,6 +21,11 @@ still decides.
 from __future__ import annotations
 
 import json
+import urllib.parse
+
+# Files that are rarely the point of a code review: prefer a source file as the
+# anchor when the PR touches one, since that is where a reader looks first.
+_DOC_SUFFIXES = (".md", ".rst", ".txt", ".adoc")
 
 SARIF_VERSION = "2.1.0"
 SCHEMA = "https://json.schemastore.org/sarif-2.1.0.json"
@@ -93,13 +98,32 @@ _PR_FLAG_RULES = (
 
 
 def _file_location(path: str) -> list:
-    """A location code scanning can map to a committed file (repo-relative)."""
+    """A location code scanning can map to a committed file (repo-relative).
+
+    The URI is percent-encoded: a path like "src/my file.py" has to be
+    "src/my%20file.py" to be a valid URI, and code scanning matches on the
+    decoded path.
+    """
     return [{
         "physicalLocation": {
-            "artifactLocation": {"uri": path},
+            "artifactLocation": {"uri": urllib.parse.quote(path, safe="/")},
             "region": {"startLine": 1},
         }
     }]
+
+
+def anchor_file(files: list) -> "str | None":
+    """Pick the file a PR result should point at.
+
+    The first non-documentation file in the order GitHub returned the diff
+    (which is the PR's own order), because a README that happens to sort first
+    is not what the review is about. Falls back to the first file at all.
+    """
+    names = [f for f in files if f]
+    for name in names:
+        if not name.lower().endswith(_DOC_SUFFIXES):
+            return name
+    return names[0] if names else None
 
 
 def _logical_location(name: str) -> list:
@@ -147,7 +171,7 @@ def issues_sarif(reports: list, repo: str) -> dict:
 def pr_sarif(report, repo: str) -> dict:
     """SARIF for one PR: one result per deterministic flag, plus LLM concerns."""
     url = getattr(report, "url", "") or ""
-    anchor = next((f for f in getattr(report, "files", []) if f), None)
+    anchor = anchor_file(getattr(report, "files", []))
     locations = _file_location(anchor) if anchor else _logical_location(f"pull #{report.number}")
     results = []
     for flag in report.flags:

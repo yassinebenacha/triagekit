@@ -75,3 +75,20 @@ def test_cli_sarif_flags_parse():
     # no network: a missing repo makes argparse fail before any call only if flags are wrong
     with pytest.raises(SystemExit):
         main(["issues", "--repo", "o/r", "--sarif", "--nope"])
+
+
+def test_anchor_prefers_source_file_over_readme():
+    from triagekit.sarif import anchor_file
+    assert anchor_file(["README.md", "src/core.py"]) == "src/core.py"
+    assert anchor_file(["docs/guide.rst", "notes.txt"]) == "docs/guide.rst"
+    assert anchor_file(["README.md"]) == "README.md"
+    assert anchor_file([]) is None
+
+
+def test_pr_anchor_skips_readme_and_encodes_uri():
+    report = PRReport(number=11, title="t", author="d", additions=2, deletions=1, files_changed=2,
+                      files=["README.md", "src/my file.py"], url="https://github.com/o/r/pull/11")
+    report.flags = ["empty or boilerplate description"]
+    doc = pr_sarif(report, "o/r")
+    uri = doc["runs"][0]["results"][0]["locations"][0]["physicalLocation"]["artifactLocation"]["uri"]
+    assert uri == "src/my%20file.py"
