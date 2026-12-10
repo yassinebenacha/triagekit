@@ -1,21 +1,27 @@
 [build-system]
-requires = ["hatchling"]
+requires = ["hatchling>=1.27"]
 build-backend = "hatchling.build"
 
 [project]
 name = "triagekit"
-version = "0.5.0"
+version = "0.5.1"
 description = "Triage tools for open-source maintainers: contributor reputation and issue quality scoring"
 readme = "README.md"
 requires-python = ">=3.9"
-license = {text = "MIT"}
+license = "MIT"
+license-files = ["LICENSE"]
 authors = [{name = "Yassine Ben Acha"}]
 keywords = ["open-source", "maintainers", "triage", "github", "ai-slop", "reputation"]
 classifiers = [
     "Development Status :: 3 - Alpha",
     "Intended Audience :: Developers",
-    "License :: OSI Approved :: MIT License",
     "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.9",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Software Development :: Quality Assurance",
 ]
 dependencies = []
 
@@ -24,6 +30,12 @@ test = ["pytest>=7"]
 
 [project.scripts]
 triagekit = "triagekit.cli:main"
+
+[project.urls]
+Homepage = "https://github.com/yassinebenacha/triagekit"
+Repository = "https://github.com/yassinebenacha/triagekit"
+Issues = "https://github.com/yassinebenacha/triagekit/issues"
+Changelog = "https://github.com/yassinebenacha/triagekit/blob/main/CHANGELOG.md"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/triagekit"]

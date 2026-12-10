@@ -1,9 +1,24 @@
 # Changelog
 
+## 0.5.1 - 2026-12-10
+
+Packaging release: the code is identical to 0.5.0. This is the version prepared
+for PyPI.
+
+### Changed
+
+- `[project.urls]`: homepage, repository, issues and changelog.
+- Classifiers for Python 3.9 through 3.13, matching the versions the suite is
+  run on.
+- `license = "MIT"` with `license-files = ["LICENSE"]` (PEP 639) instead of the
+  deprecated `license = {text = "MIT"}` table. That metadata needs a recent
+  hatchling, so the build requirement is `hatchling>=1.27`.
+- README install line is `pip install triagekit`.
+
 ## 0.5.0 - 2026-12-10
 
 The commit the README pins contains everything in this section.
-Nothing is published to PyPI; 0.5.0 is what `main` carries.
+Nothing was published to PyPI under 0.5.0.
 
 ### Added
 

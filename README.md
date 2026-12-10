@@ -34,7 +34,7 @@ endpoint (keys from environment variables only).
 ## Install
 
 ```bash
-pip install .          # from this repo
+pip install triagekit
 # or without installing:
 PYTHONPATH=src python -m triagekit.cli --help
 ```
