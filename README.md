@@ -101,7 +101,7 @@ jobs:
   triage:
     runs-on: ubuntu-latest
     steps:
-      - uses: yassinebenacha/triagekit@4892aea458b057b717b47008fcf44cb0f07e8928
+      - uses: yassinebenacha/triagekit@e225877d68401e7c4251df8b2f2b97b7b4721aa2
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
           llm: "false"   # set "true" + llm-api-key: ${{ secrets.TRIAGEKIT_LLM_API_KEY }} for the LLM review

@@ -2,7 +2,7 @@
 
 ## 0.5.0 - 2026-12-10
 
-The commit the README pins (`4892aea`) contains everything in this section.
+The commit the README pins contains everything in this section.
 Nothing is published to PyPI; 0.5.0 is what `main` carries.
 
 ### Added
