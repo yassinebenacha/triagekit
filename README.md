@@ -2,9 +2,12 @@
 
 **Triage tools for maintainers drowning in issues and AI-slop PRs.**
 
-Open-source maintainers are being flooded: curl reports ~20% of 2025 bug
-reports were AI-generated slop, Godot and the Vue ecosystem say the same about
-PRs (see [docs/VALIDATION.md](docs/VALIDATION.md) for the research). triagekit
+Open-source maintainers are being flooded. curl's maintainer Daniel Stenberg
+wrote that about 20% of the security reports submitted to curl in 2025 were AI
+slop, with only about 5% genuine vulnerabilities
+([daniel.haxx.se](https://daniel.haxx.se/blog/2025/07/14/death-by-a-thousand-slops/));
+Godot and the Vue ecosystem report the same about PRs (see
+[docs/VALIDATION.md](docs/VALIDATION.md) for the research). triagekit
 gives maintainers the two signals they asked for:
 
 1. **`triagekit rep <user>`** — cross-project contributor reputation from
@@ -135,9 +138,13 @@ disable checks. Full reference: [docs/USAGE.md](docs/USAGE.md).
 
 ```bash
 pip install pytest
-PYTHONPATH=src python -m pytest        # 30 tests
+PYTHONPATH=src python -m pytest        # 44 tests
 ```
+
+Contributions are welcome - see [CONTRIBUTING.md](CONTRIBUTING.md) for setup
+and ground rules, and [SECURITY.md](SECURITY.md) for how to report a problem
+privately.
 
 ## License
 
-MIT — see [LICENSE](LICENSE).
+MIT - see [LICENSE](LICENSE).

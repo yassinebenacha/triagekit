@@ -1,11 +1,16 @@
-# Project #2 validation: maintainer triage copilot (issues + semantic PR checks + contributor reputation)
+# Research note: maintainer triage tools (project #2)
 
-Date: 2026-12-06. Status: VALIDATED, worth building. Private until approved.
+Written 2026-12-06, before any code, and kept as the evidence base for what
+became triagekit. It is a research note, not a design document: some of the
+planning language below ("our angle", "build order") describes the decisions
+as they were made at the time.
 
 ## Problem evidence (strong, current, high-engagement)
 
 - r/opensource, Jan 2026, 727 points / 109 comments: "Open source is being DDoSed by AI slop and GitHub is making it worse"
   - curl: "effectively being DDoSed" by AI-generated bug reports; ~20% of 2025 submissions were AI slop; volume spiked to 8x.
+    Primary source, Daniel Stenberg, 2025-07-14: "about 20% of all submissions" were AI slop, ~5% genuine vulnerabilities
+    https://daniel.haxx.se/blog/2025/07/14/death-by-a-thousand-slops/
   - OCaml rejected a 13,000-line AI PR: reviewing AI code is MORE taxing than human code.
   - Vue ecosystem (Anthony Fu): flooded with agent-generated PRs.
   - The thread itself asks for exactly three tools (below). Top comment (174 pts): cross-project reputation / web of trust.
@@ -34,7 +39,11 @@ Date: 2026-12-06. Status: VALIDATED, worth building. Private until approved.
 - CROSS-PROJECT REPUTATION: top-requested feature (174-pt comment), no product ships it. Computable from public GitHub API: merged/closed ratio, review cycles, spread across repos, account age.
 - Provider-agnostic (any OpenAI-compatible endpoint, local models ok) + maintainer policy file. AGPL competition means MIT is a differentiator for adoption.
 
-## Shape (MVP, buildable in sandbox, pure Python + GitHub API)
+## Shape (as planned, 2026-12-06)
+
+What shipped kept this shape but was renamed: the tool is `triagekit`, the commands are
+`rep` / `issues` / `pr` / `digest`, and policy lives in `triagekit.json`. The
+`copilot ...` names and `.github/copilot.yml` below are the original plan.
 
 `maintainer-copilot` CLI + GitHub Action:
 - `copilot issues`: label, dedupe (embedding-free: token overlap + LLM confirm), quality-score bug reports.
