@@ -1,5 +1,27 @@
 # Changelog
 
+## Unreleased
+
+Repository and CI housekeeping. No change to the package or the Action's behaviour.
+
+### Added
+
+- Coverage in CI: every job in the Python 3.9-3.13 matrix runs `pytest --cov`
+  and fails below 80%. The 3.12 job uploads the report to Codecov for the
+  README badge.
+- README badges for CI, coverage, PyPI version, Python versions and the MIT
+  license, and a Documentation section linking `docs/USAGE.md`,
+  `docs/DESIGN.md`, `docs/VALIDATION.md` and this changelog.
+- Issue forms for bug reports and feature requests, a contact link to
+  `SECURITY.md`, and a pull request template.
+- `pytest-cov` in the `test` extra and coverage settings in `pyproject.toml`.
+
+### Notes
+
+- `action.yml` already carries the Marketplace `branding` block (icon
+  `check-circle`, color `green`) in the 0.5.1 release, so the Action can be
+  listed on GitHub Marketplace from a release.
+
 ## 0.5.1 - 2026-12-10
 
 Packaging release: the code is identical to 0.5.0. This is the version prepared

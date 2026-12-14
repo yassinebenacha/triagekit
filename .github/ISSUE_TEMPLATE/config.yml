@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Report a security problem
+    url: https://github.com/yassinebenacha/triagekit/blob/main/SECURITY.md
+    about: Please do not open a public issue for security problems. SECURITY.md says how to report one privately.
