@@ -1,0 +1,32 @@
+name: Feature request
+description: Suggest a new signal, flag or Action option.
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        triagekit reports and never acts: it will not close, label or edit issues and PRs.
+        Requests that keep to that rule are the ones that can be accepted.
+  - type: textarea
+    id: problem
+    attributes:
+      label: The triage problem
+      description: What do you have to do by hand today, and how often?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: What you would like triagekit to report
+      description: The signal or output you have in mind, and how a maintainer would use it.
+    validations:
+      required: true
+  - type: textarea
+    id: data
+    attributes:
+      label: Where the data comes from
+      description: Which public GitHub data (or config) the signal would be computed from, if you know.
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives you considered

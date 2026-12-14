@@ -1,5 +1,11 @@
 # triagekit
 
+[![CI](https://github.com/yassinebenacha/triagekit/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/yassinebenacha/triagekit/actions/workflows/ci.yml)
+[![codecov](https://codecov.io/gh/yassinebenacha/triagekit/branch/main/graph/badge.svg)](https://codecov.io/gh/yassinebenacha/triagekit)
+[![PyPI version](https://img.shields.io/pypi/v/triagekit.svg)](https://pypi.org/project/triagekit/)
+[![Python versions](https://img.shields.io/pypi/pyversions/triagekit.svg)](https://pypi.org/project/triagekit/)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
 **Triage tools for maintainers drowning in issues and AI-slop PRs.**
 
 Open-source maintainers are being flooded. curl's maintainer Daniel Stenberg
@@ -30,6 +36,16 @@ gives maintainers the two signals they asked for:
 Python 3.9+, standard library only, MIT licensed. The core is deterministic
 and free; the LLM review is opt-in and works with any OpenAI-compatible
 endpoint (keys from environment variables only).
+
+## Documentation
+
+- [docs/USAGE.md](docs/USAGE.md): the `rep`, `issues` and `pr` commands and
+  their flags, SARIF output, the `triagekit.json` policy file, and the Action.
+- [docs/DESIGN.md](docs/DESIGN.md): the design principles, including why
+  triagekit advises instead of acting.
+- [docs/VALIDATION.md](docs/VALIDATION.md): dated research note on the problem
+  triagekit addresses, with sources.
+- [CHANGELOG.md](CHANGELOG.md): what changed in each release.
 
 ## Install
 
@@ -145,9 +161,12 @@ disable checks. Full reference: [docs/USAGE.md](docs/USAGE.md).
 ## Development
 
 ```bash
-pip install pytest
-PYTHONPATH=src python -m pytest        # 51 tests
+pip install pytest pytest-cov
+PYTHONPATH=src python -m pytest          # 51 tests
+PYTHONPATH=src python -m pytest --cov    # with coverage; fails below 80%
 ```
+
+CI runs the suite with coverage on Python 3.9 to 3.13.
 
 Contributions are welcome - see [CONTRIBUTING.md](CONTRIBUTING.md) for setup
 and ground rules, and [SECURITY.md](SECURITY.md) for how to report a problem
