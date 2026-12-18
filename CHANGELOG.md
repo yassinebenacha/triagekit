@@ -55,6 +55,15 @@
 - Linked issues also accept `Fixes: #12`, `owner/repo#12` and issue URLs.
 - Issue titles in `digest` output are Markdown code spans, so a title cannot
   inject links, images or @mentions when the digest is posted.
+- A report always fits in a GitHub comment. A PR adding hundreds of
+  unresolvable imports produced a 99,000-character comment, which GitHub
+  refuses (limit 65,536), so the PR kept itself from being triaged. The report
+  now lists 10 reference findings and the count of the rest (all are in
+  `--json`), issue reasons list 5, and a comment past 60,000 characters keeps
+  each section's first lines and says how many it left out. The job log and
+  summary keep the full report.
+- When a section crashes inside Actions, its traceback is printed with
+  workflow commands switched off, like the report itself.
 
 ### Changed (breaking)
 
@@ -81,6 +90,12 @@
 
 ### Changed
 
+- `triagekit comment` (the Action) reads `triagekit.json` or
+  `.github/triagekit.json` from the repository's default branch through the
+  API, unless `--config` or `TRIAGEKIT_CONFIG` names a local file. It used to
+  read the job's working directory, which is empty unless the workflow checks
+  something out, and which a workflow checking out a PR's head would let the
+  PR control. A config that cannot be read keeps the defaults with a warning.
 - The LLM prompt separates rules from data. The rules go in a system message;
   the title, description, linked issue, file names and diff go in
   `<untrusted-NONCE>` blocks with a random id per call, which text inside
@@ -114,6 +129,22 @@
 
 ### Added
 
+- `docs/REPORTS.md`: how to read each part of a report, what it does not
+  mean, and the known false positives; the comment's footer links to it.
+- CI: ruff and mypy (settings in `pyproject.toml`), a package build with
+  `twine check --strict` and a clean wheel install, Python 3.14 and 3.15 in
+  the test matrix, and a job that runs the Action itself on a real runner
+  without commenting. Every action in `ci.yml` is pinned to a commit SHA.
+- `python -m triagekit` works like the `triagekit` command.
+- `quiet` Action input (`comment --quiet`): post a comment only when a
+  section flagged something. An existing comment is still updated, so a
+  warning the author has since fixed is replaced by the clean report.
+- The Action writes the report, and whether the comment was created, updated
+  or not posted (and why), to the job summary.
+- The example and dogfooding workflows also run on `edited`, `synchronize`
+  and `reopened`, updating the comment as the PR or issue changes, and ask for
+  `contents: read`, which the config file and the reference checks need in
+  private repositories.
 - Reference checks against the repository (`grounding.py`), in `pr`,
   `issues` and the Action, on by default (`"grounding": false` turns them
   off). Paths mentioned in a PR or issue, files in a traceback inside the

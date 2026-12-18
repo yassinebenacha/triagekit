@@ -19,6 +19,7 @@ so every path is tested, and so a failure stays local:
 """
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import re
@@ -33,8 +34,11 @@ from .gh import GitHubError
 from .text import one_line
 
 MARKER = "<!-- triagekit -->"
-FOOTER = "_advisory only - triagekit never closes or modifies anything_"
+REPORTS_URL = "https://github.com/yassinebenacha/triagekit/blob/main/docs/REPORTS.md"
+FOOTER = (f"_advisory only - triagekit never closes or modifies anything. "
+          f"[How to read this report, and its known false positives]({REPORTS_URL})_")
 MAX_COMMENT_PAGES = 30  # 3000 comments; a thread longer than that gets a new comment
+MAX_COMMENT_CHARS = 60000  # GitHub rejects a comment body over 65536 characters
 _REPO = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
 
 
@@ -97,7 +101,8 @@ def _guard(section: Section, compute) -> Section:
     except GitHubError as exc:
         section.error = one_line(str(exc), 300)
     except Exception as exc:  # a bug in one section must not take the others down
-        traceback.print_exc(file=sys.stderr)
+        with _commands_off(sys.stderr):  # the traceback may quote data from the PR
+            traceback.print_exc(file=sys.stderr)
         section.error = f"internal error ({type(exc).__name__}); please report it with the job log"
     return section
 
@@ -159,11 +164,32 @@ def build_sections(client, target: Target, *, use_llm: bool, config: dict) -> li
     return _issue_sections(client, target, config)
 
 
-def render_comment(sections: list) -> str:
+def _section_lines(section: Section) -> list:
+    return section.lines if section.error is None else [f"unavailable: {section.error}"]
+
+
+def render_comment(sections: list, max_chars: "int | None" = MAX_COMMENT_CHARS) -> str:
+    """The comment body. Past max_chars, each section keeps its first lines and
+    says how many it left out, so GitHub never refuses the comment for its size."""
+    blocks = [_section_lines(s) for s in sections]
+    if max_chars is not None and sum(len(line) + 1 for lines in blocks for line in lines) > max_chars - 2000:
+        budget = (max_chars - 2000) // max(1, len(blocks))
+        trimmed = []
+        for lines in blocks:
+            kept: list = []
+            used = 0
+            for line in lines:
+                if used + len(line) + 1 > budget - 120:
+                    kept.append(f"... {len(lines) - len(kept)} more lines not shown: the comment would exceed "
+                                "GitHub's size limit (the job log has them all)")
+                    break
+                kept.append(line)
+                used += len(line) + 1
+            trimmed.append(kept)
+        blocks = trimmed
     parts = [MARKER, "### triagekit report", ""]
-    for section in sections:
+    for section, lines in zip(sections, blocks):
         parts.append(f"**{section.title}**")
-        lines = section.lines if section.error is None else [f"unavailable: {section.error}"]
         parts.append(render.fence_block(lines))
     parts.append(FOOTER)
     return "\n".join(parts) + "\n"
@@ -234,14 +260,23 @@ def _in_actions() -> bool:
     return os.environ.get("GITHUB_ACTIONS") == "true"
 
 
+@contextlib.contextmanager
+def _commands_off(out):
+    """In Actions, make the runner ignore workflow commands in what is printed inside."""
+    if not _in_actions():
+        yield
+        return
+    token = secrets.token_hex(16)
+    print(f"::stop-commands::{token}", file=out, flush=True)
+    try:
+        yield
+    finally:
+        print(f"::{token}::", file=out, flush=True)
+
+
 def print_report(body: str, out=None) -> None:
     out = out or sys.stdout
-    if _in_actions():
-        token = secrets.token_hex(16)
-        print(f"::stop-commands::{token}", file=out)
-        print(body, file=out)
-        print(f"::{token}::", file=out)
-    else:
+    with _commands_off(out):
         print(body, file=out)
 
 
@@ -257,7 +292,7 @@ def _load_target(args) -> "tuple[Target | None, str | None]":
     """(target, error). (None, None) means the event has nothing to triage."""
     repo = args.repo or os.environ.get("GITHUB_REPOSITORY")
     if args.pr or args.issue:
-        if not valid_repo(repo):
+        if not isinstance(repo, str) or not valid_repo(repo):
             return None, "a repository (--repo owner/name or GITHUB_REPOSITORY) is required"
         return Target(repo, args.pr or args.issue, "pr" if args.pr else "issue"), None
     path = args.event or os.environ.get("GITHUB_EVENT_PATH")
@@ -270,7 +305,7 @@ def _load_target(args) -> "tuple[Target | None, str | None]":
     if not isinstance(event, dict):
         return None, f"the event file {path} does not contain a JSON object"
     repo = repo or (event.get("repository") or {}).get("full_name")
-    if not valid_repo(repo):
+    if not isinstance(repo, str) or not valid_repo(repo):
         return None, "could not determine the repository (owner/name)"
     try:
         return target_from_event(event, repo), None
@@ -291,7 +326,8 @@ def run(args, client_factory, config_loader) -> int:
     config = config_loader(args, client, target.repo)
     sections = build_sections(client, target, use_llm=args.llm, config=config)
     body = render_comment(sections)
-    print_report(body)
+    full = render_comment(sections, max_chars=None)
+    print_report(full)
     for section in sections:
         if section.error is not None:
             print(f"warning: {section.title} unavailable: {section.error}", file=sys.stderr)
@@ -300,19 +336,19 @@ def run(args, client_factory, config_loader) -> int:
 
     if args.dry_run:
         print("triagekit: dry run, comment not posted", file=sys.stderr)
-        write_summary(body, "comment not posted (dry run / comment: false)")
+        write_summary(full, "comment not posted (dry run / comment: false)")
         return 0
     quiet_skip = getattr(args, "quiet", False) and not any(s.signal for s in sections)
     try:
         action, _ = post_comment(client, target.repo, target.number, body, create=not quiet_skip)
     except GitHubError as exc:
-        print(f"error: could not post the comment: {exc}{_post_hint(exc)}", file=sys.stderr)
-        write_summary(body, f"comment could not be posted: {render.md_code_span(str(exc), 200)}")
+        print(f"error: could not post the comment: {one_line(str(exc), 300)}{_post_hint(exc)}", file=sys.stderr)
+        write_summary(full, f"comment could not be posted: {render.md_code_span(str(exc), 200)}")
         return 2
     if action == "skipped":
         print("triagekit: quiet mode and nothing flagged, no comment posted", file=sys.stderr)
-        write_summary(body, "no comment posted: quiet mode and nothing flagged")
+        write_summary(full, "no comment posted: quiet mode and nothing flagged")
         return 0
     print(f"triagekit: {action} comment on #{target.number}", file=sys.stderr)
-    write_summary(body, f"comment {action} on #{target.number}")
+    write_summary(full, f"comment {action} on #{target.number}")
     return 0

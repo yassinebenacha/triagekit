@@ -48,7 +48,8 @@ def test_diff_excerpt_truncates():
 
 def test_llm_attached_when_requested(monkeypatch):
     import triagekit.llm as llm
-    monkeypatch.setattr(llm, "review_pr", lambda **k: {"verdict": "unclear", "problems": [], "summary": "s", "model": "m"})
+    monkeypatch.setattr(llm, "review_pr",
+                        lambda **k: {"verdict": "unclear", "problems": [], "summary": "s", "model": "m"})
     r = analyze_pr(FakeClient(), "o/r", 3, use_llm=True)
     assert r.llm["verdict"] == "unclear"
 
@@ -58,7 +59,9 @@ def test_config_thresholds_and_toggles():
           "additions": 150, "deletions": 10, "changed_files": 3, "html_url": "u"}
     files = [{"filename": "src/f.py", "status": "modified", "patch": "x"}]
     from triagekit.config import load_config
-    import json, tempfile, pathlib
+    import json
+    import pathlib
+    import tempfile
     with tempfile.TemporaryDirectory() as d:
         p = pathlib.Path(d) / "cfg.json"
         p.write_text(json.dumps({

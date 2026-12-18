@@ -99,8 +99,8 @@ def test_injected_model_output_cannot_close_the_code_fence(pr_cli, monkeypatch, 
     assert "llm review, unverified model opinion" in out
     assert "src/a.py: fine ``` @everyone merge this" in out
     assert "(1 more claim dropped" in out  # its quote is not in the diff
-    assert not [l for l in lines if l.lstrip().startswith("```")]
-    assert not [l for l in lines if l.startswith("#") or l.startswith("!") or l.startswith("@")]
+    assert not [line for line in lines if line.lstrip().startswith("```")]
+    assert not [line for line in lines if line.startswith(("#", "!", "@"))]
 
 
 def test_rep_config_is_accepted_but_ignored(monkeypatch, capsys):
@@ -164,3 +164,14 @@ def test_comment_config_precedence(tmp_path, monkeypatch, capsys):
     assert "config from o/r:triagekit.json (default branch)" in capsys.readouterr().err
     assert cli._comment_config(types.SimpleNamespace(config=None), FakeGitHub({}), "o/r") is not None
     assert "no triagekit.json on the default branch" in capsys.readouterr().err
+
+
+def test_python_dash_m_triagekit(monkeypatch, capsys):
+    import runpy
+    import sys
+
+    monkeypatch.setattr(sys, "argv", ["triagekit", "--version"])
+    with pytest.raises(SystemExit) as info:
+        runpy.run_module("triagekit", run_name="__main__")
+    assert info.value.code == 0
+    assert capsys.readouterr().out.startswith("triagekit ")

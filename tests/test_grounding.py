@@ -308,3 +308,21 @@ def test_references_are_reasons_but_do_not_change_the_score():
     assert "mentions src/triagekit/magic.py, which is not in the repository (default branch main)" in r.reasons
     assert any("triagekit 9.9.9, which is not a tag" in x for x in r.reasons)
     assert len(r.references["findings"]) == 2
+
+
+
+def test_issue_reasons_list_at_most_five_reference_findings():
+    from triagekit.grounding import Finding, Grounding
+    from triagekit.issues import IssueReport, _attach_references
+
+    class Grounder:
+        def check(self, issue):
+            return Grounding("default branch main", 8,
+                             [Finding("missing_path", f"src/x{i}.py", f"mentions src/x{i}.py", "issue")
+                              for i in range(8)], [])
+
+    report = IssueReport(number=1, title="t", score=50, classification="needs-review", reasons=[])
+    _attach_references(report, {}, Grounder())
+    assert len(report.reasons) == 6
+    assert report.reasons[-1] == "and 3 more references not found (all of them are in --json)"
+    assert len(report.references["findings"]) == 8

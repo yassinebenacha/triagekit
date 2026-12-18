@@ -34,7 +34,8 @@ _PROPOSAL = re.compile(
     r"\b(propos\w*|suggest\w*|would like|could (?:add|support|accept|provide)|support for|an option"
     r"|a flag|instead of|alternatively)\b", re.I)
 _FEATURE_LABEL = re.compile(r"enhancement|feature|proposal|idea|suggestion|\brfe\b", re.I)
-_FEATURE_TITLE = re.compile(r"^\s*(\[(feature|enhancement|proposal|rfe|request)[^\]]*\]|feature request\b|feat(\(.*?\))?:)", re.I)
+_FEATURE_TITLE = re.compile(
+    r"^\s*(\[(feature|enhancement|proposal|rfe|request)[^\]]*\]|feature request\b|feat(\(.*?\))?:)", re.I)
 
 # Words that carry no topic: two issues sharing only these are not duplicates.
 _STOPWORDS = frozenset("""
@@ -44,6 +45,7 @@ your he she they them their not no do does did done have has had can could would
 shall may might must so too very just also only get got gets please pls thanks thank hi hello
 issue bug what which who how why where after before using use used""".split())
 MIN_DEDUPE_TOKENS = 4  # fewer meaningful words than this is too little text to call a duplicate
+MAX_REFERENCE_REASONS = 5  # the rest stay in `references`; reasons go into a comment
 
 
 def tokens(text: str) -> set:
@@ -238,8 +240,11 @@ def _attach_references(report: IssueReport, issue: dict, grounder) -> None:
         return
     g = grounder.check(issue)
     report.references = g.to_dict()
-    for f in g.findings:
+    for f in g.findings[:MAX_REFERENCE_REASONS]:
         report.reasons.append(f"{f.detail} ({g.checked_against or 'repository'})")
+    if len(g.findings) > MAX_REFERENCE_REASONS:
+        report.reasons.append(f"and {len(g.findings) - MAX_REFERENCE_REASONS} more references not found "
+                              "(all of them are in --json)")
 
 
 def _grounder(client, repo: str, cfg: dict):

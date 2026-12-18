@@ -19,11 +19,12 @@ import json
 import os
 import sys
 from pathlib import Path
+from typing import Any
 
 CONFIG_PATHS = ("triagekit.json", ".github/triagekit.json")
 MAX_CONFIG_BYTES = 64 * 1024
 
-DEFAULTS = {
+DEFAULTS: "dict[str, Any]" = {
     "large_diff_threshold": 1000,      # additions+deletions that make a diff "very large"
     "min_body_length": 50,             # PR body shorter than this is "empty/boilerplate"
     "duplicate_threshold": 0.55,       # Jaccard similarity for duplicate issues

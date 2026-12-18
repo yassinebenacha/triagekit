@@ -8,8 +8,10 @@ on:
 permissions:
   contents: read
 
+# Actions are pinned to commit SHAs (the same as release.yml); bump them together.
 jobs:
   test:
+    # 22.04, not latest: setup-python has no Python 3.9 build for 24.04.
     runs-on: ubuntu-22.04
     permissions:
       contents: read
@@ -17,10 +19,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        python-version: ["3.9", "3.10", "3.11", "3.12", "3.13"]
+        python-version: ["3.9", "3.10", "3.11", "3.12", "3.13", "3.14", "3.15"]
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: ${{ matrix.python-version }}
       - name: Install
@@ -28,10 +32,13 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install ".[test]"
       - name: Test with coverage
-        # Coverage settings (source, 80% floor) live in pyproject.toml.
+        # Coverage settings (source, 80% floor) live in pyproject.toml. The suite
+        # includes tests/test_action.py, which runs action.yml's script with bash.
         run: python -m pytest -q --cov --cov-report=term --cov-report=xml
       - name: CLI smoke
-        run: triagekit --version
+        run: |
+          triagekit --version
+          python -m triagekit --version
       - name: Upload coverage to Codecov
         if: matrix.python-version == '3.12'
         # The badge is informational; a Codecov outage must not turn CI red.
@@ -41,3 +48,62 @@ jobs:
           files: coverage.xml
           use_oidc: true
           fail_ci_if_error: false
+
+  lint:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: Install linters
+        # Pinned so a new release cannot turn CI red on an unrelated PR.
+        run: python -m pip install ruff==0.17.8 mypy==2.5.0
+      - name: ruff
+        run: ruff check src tests
+      - name: mypy
+        run: mypy # settings in pyproject.toml
+
+  build:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: Build sdist and wheel
+        run: |
+          python -m pip install build==1.6.1 twine==7.0.0
+          python -m build
+      - name: Check package metadata
+        run: python -m twine check --strict dist/*
+      - name: Install the wheel in a clean environment and run it
+        run: |
+          python -m venv "$RUNNER_TEMP/wheel-venv"
+          "$RUNNER_TEMP/wheel-venv/bin/pip" install dist/*.whl
+          "$RUNNER_TEMP/wheel-venv/bin/triagekit" --version
+          "$RUNNER_TEMP/wheel-venv/bin/triagekit" comment --help > /dev/null
+
+  action-smoke:
+    # The Action from this checkout on a real runner (its python3, its bash, a
+    # real token), without commenting: on a pull request it builds the report
+    # and writes it to the log and job summary; on a push there is no PR and it
+    # exits early. This job runs the PR's own code with a read-only token, as
+    # any CI job does; it never uses pull_request_target.
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          comment: "false"

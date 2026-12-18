@@ -50,6 +50,8 @@ endpoint (keys from environment variables only).
 
 - [docs/USAGE.md](docs/USAGE.md): the `rep`, `issues` and `pr` commands and
   their flags, SARIF output, the `triagekit.json` policy file, and the Action.
+- [docs/REPORTS.md](docs/REPORTS.md): how to read a report, what each line
+  does not mean, and the known false positives.
 - [docs/DESIGN.md](docs/DESIGN.md): the design principles, including why
   triagekit advises instead of acting.
 - [docs/VALIDATION.md](docs/VALIDATION.md): dated research note on the problem
@@ -113,18 +115,20 @@ score       #  class               title
 
 ## As a GitHub Action
 
-triagekit ships as a composite Action that comments a triage report on every
-new PR and issue (contributor reputation + PR signals, LLM review optional):
+triagekit ships as a composite Action that comments a triage report on PRs
+and issues (contributor reputation, PR signals, reference checks, LLM opinion
+optional):
 
 ```yaml
 # .github/workflows/triage.yml
 name: triagekit
 on:
   pull_request_target:
-    types: [opened]
+    types: [opened, edited, synchronize, reopened]
   issues:
-    types: [opened]
+    types: [opened, edited, reopened]
 permissions:
+  contents: read
   pull-requests: write
   issues: write
 jobs:
@@ -134,12 +138,17 @@ jobs:
       - uses: yassinebenacha/triagekit@e225877d68401e7c4251df8b2f2b97b7b4721aa2
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
-          llm: "false"   # set "true" + llm-api-key: ${{ secrets.TRIAGEKIT_LLM_API_KEY }} for the LLM review
+          quiet: "false" # "true": comment only when something is flagged
+          llm: "false"   # set "true" + llm-api-key: ${{ secrets.TRIAGEKIT_LLM_API_KEY }} for the LLM opinion
 ```
 
 Full example in [examples/triage.yml](examples/triage.yml). The comment is
-sticky: re-runs update it instead of reposting. triagekit comments; it never
-closes, labels or modifies anything.
+sticky: re-runs (an edit, a new push) update it instead of reposting, so a
+problem the author fixed disappears from it. With `quiet: "true"` nothing is
+posted while nothing is flagged. The report also goes to the job summary.
+`triagekit.json` is read from your default branch, so a PR cannot switch
+checks off for itself. triagekit comments; it never closes, labels or modifies
+anything.
 
 The Action installs nothing: it runs the standard-library-only package from
 its own pinned source with the runner's `python3` (3.9+, present on
@@ -171,8 +180,9 @@ More in [docs/DESIGN.md](docs/DESIGN.md).
 ## Configuration
 
 Per-repo policy in `triagekit.json` (root or `.github/`): thresholds, per-check
-toggles, LLM defaults. Unknown keys are reported so typos cannot silently
-disable checks. Full reference: [docs/USAGE.md](docs/USAGE.md).
+toggles, LLM defaults. The CLI reads it from the working directory, the Action
+from the repository's default branch. Unknown keys are reported so typos
+cannot silently disable checks. Full reference: [docs/USAGE.md](docs/USAGE.md).
 
 ## Roadmap
 
@@ -186,12 +196,15 @@ disable checks. Full reference: [docs/USAGE.md](docs/USAGE.md).
 ## Development
 
 ```bash
-pip install pytest pytest-cov
-PYTHONPATH=src python -m pytest          # 51 tests
-PYTHONPATH=src python -m pytest --cov    # with coverage; fails below 80%
+pip install -e ".[test]"
+python -m pytest                          # unit, integration and Action script tests
+python -m pytest --cov                    # with coverage; fails below 80%
+pip install ruff mypy && ruff check src tests && mypy
 ```
 
-CI runs the suite with coverage on Python 3.9 to 3.13.
+CI runs the suite with coverage on Python 3.9 to 3.15, ruff and mypy, a
+package build with `twine check`, and the Action itself on a real runner
+(without commenting).
 
 Contributions are welcome - see [CONTRIBUTING.md](CONTRIBUTING.md) for setup
 and ground rules, and [SECURITY.md](SECURITY.md) for how to report a problem

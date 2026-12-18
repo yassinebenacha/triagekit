@@ -1,4 +1,4 @@
-# Research note: maintainer triage tools (project #2)
+# Research note: maintainer triage tools
 
 Written 2026-12-06, before any code, and kept as the evidence base for what
 became triagekit. It is a research note, not a design document: some of the
@@ -59,4 +59,4 @@ What shipped kept this shape but was renamed: the tool is `triagekit`, the comma
 
 ## Decision
 
-VALIDATED. Build MVP next cycle (after impactest public yes/no lands), starting with `issues` + `rep` (no LLM needed for v0 of rep).
+VALIDATED. Build an MVP, starting with `issues` + `rep` (no LLM needed for v0 of rep).

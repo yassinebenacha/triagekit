@@ -133,7 +133,7 @@ def test_render_comment_starts_with_marker_and_contains_sections():
     assert body.startswith(MARKER + "\n")
     assert "**A**\n```text\none\n```" in body
     assert "unavailable: boom" in body
-    assert body.rstrip().endswith("never closes or modifies anything_")
+    assert body.rstrip().endswith(comment.FOOTER)
 
 
 def test_content_cannot_close_its_code_block():
@@ -362,3 +362,68 @@ def test_unwritable_summary_is_a_warning(no_actions, tmp_path, monkeypatch, caps
     monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(tmp_path))  # a directory: open() fails
     assert _run(FakeGitHub(pr_routes()), _args(repo="o/r", pr=5, dry_run=True)) == 0
     assert "could not write the job summary" in capsys.readouterr().err
+
+
+def test_footer_links_to_the_report_guide():
+    body = render_comment([Section("PR signals", ["flags: none"])])
+    assert body.rstrip().endswith("(https://github.com/yassinebenacha/triagekit/blob/main/docs/REPORTS.md)_")
+    assert "never closes or modifies anything" in body
+
+
+# --- size: GitHub refuses a comment body over 65536 characters ---------------
+
+def _many_imports_pr(n):
+    patch = "@@ -0,0 +1,%d @@\n" % n + "\n".join(
+        f"+from app.missing_module_with_a_long_name_{i} import thing" for i in range(n))
+    return pr_routes({
+        ("GET", "/repos/o/r/pulls/5"): dict(PR, additions=n, changed_files=1),
+        ("GET", "/repos/o/r/pulls/5/files"): [{"filename": "app/core.py", "status": "modified", "patch": patch}],
+        ("GET", "/repos/o/r/git/trees/basesha"): {"truncated": False, "tree": [
+            {"path": "app", "type": "tree"}, {"path": "app/__init__.py", "type": "blob"},
+            {"path": "app/core.py", "type": "blob"}]},
+    })
+
+
+def test_hundreds_of_findings_still_fit_in_a_comment():
+    """A PR adding 800 unresolvable imports produced a 99,000-character comment,
+    which GitHub refuses: the PR would have kept itself from being triaged."""
+    sections = build_sections(FakeGitHub(_many_imports_pr(800)), Target("o/r", 5, "pr"), use_llm=False, config=CFG)
+    body = render_comment(sections)
+    assert len(body) < 65536
+    assert "and 790 more (all of them are in --json)" in body
+    assert "references not found in the repository: app.missing_module_with_a_long_name_0" in body
+
+
+def test_oversized_sections_are_trimmed_with_a_note():
+    huge = [Section("A", [f"line {i} " + "x" * 280 for i in range(400)]), Section("B", ["short"])]
+    body = render_comment(huge)
+    assert len(body) <= comment.MAX_COMMENT_CHARS
+    assert "more lines not shown: the comment would exceed GitHub's size limit" in body
+    assert "short" in body and body.rstrip().endswith(comment.FOOTER)
+    full = render_comment(huge, max_chars=None)
+    assert "line 399 " in full and "not shown" not in full
+
+
+def test_run_logs_the_full_report_and_posts_the_trimmed_one(no_actions, monkeypatch, capsys):
+    gh = FakeGitHub({("GET", "/repos/o/r/issues/5/comments"): [],
+                     ("POST", "/repos/o/r/issues/5/comments"): {"id": 1}})
+    huge = [Section("A", [f"line {i} " + "x" * 280 for i in range(400)])]
+    monkeypatch.setattr(comment, "build_sections", lambda *a, **k: huge)
+    assert _run(gh, _args(repo="o/r", pr=5)) == 0
+    posted = gh.calls[-1][3]["body"]
+    assert len(posted) <= comment.MAX_COMMENT_CHARS and "not shown" in posted
+    assert "line 399 " in capsys.readouterr().out
+
+
+def test_a_crash_traceback_in_actions_cannot_issue_workflow_commands(no_actions, monkeypatch, capsys):
+    monkeypatch.setenv("GITHUB_ACTIONS", "true")
+
+    def boom():
+        raise ValueError("bad title\n::add-mask::x")
+
+    section = comment._guard(Section("PR signals"), boom)
+    assert section.error.startswith("internal error (ValueError)")
+    err = capsys.readouterr().err.splitlines()
+    token = err[0].split("::")[2]
+    assert err[0] == f"::stop-commands::{token}" and err[-1] == f"::{token}::"
+    assert "::add-mask::x" in err[1:-1]  # inside the window where commands are off

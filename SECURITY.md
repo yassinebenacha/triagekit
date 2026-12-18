@@ -31,6 +31,10 @@ text, and usernames from the GitHub API. Treat all of it as hostile.
   opinion" and is never used to close, label or block anything: the blast
   radius is a misleading comment, not an action. Keep the feature off if that
   matters to you, or point it at a model you control.
+- **A pull request cannot change the policy applied to it.** The Action reads
+  `triagekit.json` from the repository's default branch through the API, never
+  from the PR's head or the job's workspace, so a PR cannot switch a check off
+  by editing the config in its own branch.
 - **Keys stay in the environment.** `TRIAGEKIT_LLM_API_KEY` is read from the
   environment and is never written to logs, config files or output. The Action
   takes it as an input (`llm-api-key`).
@@ -40,9 +44,13 @@ text, and usernames from the GitHub API. Treat all of it as hostile.
   report is posted inside code blocks whose fence is longer than any backtick
   run in the content. Inside a code block GitHub renders no links, images or
   @mentions.
-- **Untrusted text cannot issue workflow commands.** When the report is echoed
-  to the Actions log, `::stop-commands::` with a random token is in effect, so
-  a PR title cannot be read as `::set-output::` or `::warning::`.
+- **Untrusted text cannot issue workflow commands.** When the report (or the
+  traceback of a section that crashed) is echoed to the Actions log,
+  `::stop-commands::` with a random token is in effect, so a PR title cannot be
+  read as `::set-output::` or `::warning::`. Other log lines carry untrusted
+  text only as one-line values after a fixed prefix.
+- **A PR cannot suppress its own report by size.** However many references
+  a PR breaks, the comment stays under GitHub's size limit.
 - **No shell execution from data, no install at run time.** The Action's bash
   step passes inputs through environment variables and validates them; all
   logic runs in Python. Nothing is downloaded: the package runs from the

@@ -74,7 +74,8 @@ def test_labelled_feature_request_is_scored_as_one():
 
 
 def test_unlabelled_feature_request_gets_a_hint_not_a_guess():
-    r = score_issue(issue(21, "Add a --since option to export", (FIX / "feature_request.md").read_text(encoding="utf-8")))
+    body = (FIX / "feature_request.md").read_text(encoding="utf-8")
+    r = score_issue(issue(21, "Add a --since option to export", body))
     assert r.kind == "report"
     assert any("a label such as 'enhancement'" in x for x in r.reasons)
 

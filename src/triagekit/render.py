@@ -11,6 +11,7 @@ import re
 from .text import one_line
 
 _BACKTICKS = re.compile(r"`+")
+MAX_FINDINGS_SHOWN = 10  # the rest are in --json; a comment has a size limit
 
 
 def fence_block(lines: list, info: str = "text") -> str:
@@ -53,7 +54,10 @@ def grounding_lines(g: "dict | None", indent: str = "  ") -> list:
     findings = g.get("findings") or []
     if findings:
         lines.append(f"{indent}references not found (checked against {where}):")
-        lines.extend(f"{indent}  - {one_line(f['source'] + ': ' + f['detail'])}" for f in findings)
+        lines.extend(f"{indent}  - {one_line(f['source'] + ': ' + f['detail'])}"
+                     for f in findings[:MAX_FINDINGS_SHOWN])
+        if len(findings) > MAX_FINDINGS_SHOWN:
+            lines.append(f"{indent}  - and {len(findings) - MAX_FINDINGS_SHOWN} more (all of them are in --json)")
     elif g.get("checked"):
         lines.append(f"{indent}references: {g['checked']} checked against {where}, none missing")
     lines.extend(f"{indent}reference check incomplete: {one_line(x)}" for x in g.get("limitations") or [])

@@ -220,7 +220,14 @@ not match the checkout root.
 ## Configuration
 
 Optional `triagekit.json` (repo root or `.github/triagekit.json`), `--config
-PATH`, or `TRIAGEKIT_CONFIG`:
+PATH`, or `TRIAGEKIT_CONFIG`. `rep`, `issues`, `pr` and `digest` read it from
+the working directory. `comment` (and so the Action) reads it from the
+repository's **default branch** through the contents API, unless `--config`
+or `TRIAGEKIT_CONFIG` names a local file: the Action's workspace may not be
+checked out, and a pull request must not be able to turn checks off for
+itself by editing `triagekit.json` in its own branch. A file that cannot be
+read or parsed keeps the defaults with a warning; the step log says which
+file was used.
 
 ```json
 {
@@ -244,9 +251,12 @@ PATH`, or `TRIAGEKIT_CONFIG`:
 ```
 
 Unknown keys are reported on stderr, so a typo cannot silently disable a
-check. `--llm` on the command line overrides `llm.enabled`.
+check. `--llm` on the command line (or `llm: "true"` in the Action)
+overrides `llm.enabled`; `"llm": {"enabled": true}` in the repository's config
+turns the review on in the Action too, but the key must still be passed as
+`llm-api-key`.
 
-### `triagekit comment [--event PATH | --pr N | --issue N] [--repo o/r] [--llm] [--dry-run] [--config PATH]`
+### `triagekit comment [--event PATH | --pr N | --issue N] [--repo o/r] [--llm] [--dry-run] [--quiet] [--config PATH]`
 
 Builds the report the GitHub Action posts and posts it (or, with `--dry-run`,
 only prints it). In the Action it reads the webhook event from
@@ -263,6 +273,22 @@ only prints it). In the Action it reads the webhook event from
 - The comment starts with `<!-- triagekit -->`. On a re-run, the existing
   comment that starts with that marker and was written by a bot account (or by
   the token's own user) is updated; every page of comments is searched.
+- `--quiet` posts a new comment only when something is flagged: a PR flag, a
+  model problem or a `likely-unrelated` verdict, a `mostly unmerged` or
+  `high recent volume` reputation, an issue that is `likely-needs-info`, a
+  probable duplicate, or a reference not found. A failed section is not a
+  signal (it is a warning in the log). An existing comment is always updated,
+  so after the author fixes the PR the comment says `flags: none` instead of
+  keeping the old warning.
+- A GitHub comment holds at most 65,536 characters. The report lists at most
+  10 reference findings (and the count of the rest), and if a comment would
+  still pass 60,000 characters, each section keeps its first lines and says
+  how many it left out. The job log and summary get the full report.
+- When `$GITHUB_STEP_SUMMARY` is set (in Actions), the report and what
+  happened to the comment (created, updated, not posted and why) are appended
+  to the job summary, also with `--dry-run` and `--quiet`.
+- Config: see [Configuration](#configuration); without `--config` it comes
+  from the repository's default branch.
 - Exit code 0 when the comment was posted or updated (or on `--dry-run`, or
   when the event has no PR or issue); 2 when the event or repository is
   invalid or the comment could not be posted. A 403/404 on posting comes with
@@ -274,8 +300,21 @@ See [../action.yml](../action.yml) and [../examples/triage.yml](../examples/tria
 The action comments one sticky report per PR/issue (updated on re-runs, not
 reposted). It never closes, labels or modifies anything.
 
-The Action is a single step that validates its `llm` and `comment` inputs and
-runs `triagekit comment` with the runner's `python3 -I`, straight from the
+Inputs: `github-token` (required), `comment` (`"false"`: log and job summary
+only), `quiet` (`"true"`: comment only when something is flagged), `llm`,
+`llm-api-key`, `llm-base-url`, `llm-model`.
+
+Triggers: the example runs on `opened`, `edited`, `synchronize` (new commits)
+and `reopened` for PRs, and `opened`, `edited`, `reopened` for issues, so the
+report follows the PR as it changes. Each run costs one comment update (no
+notification) and the API calls of a fresh report, among them up to four
+search calls for the reputation. Drop `edited` and `synchronize` to report only
+once. The workflow needs `contents: read` (the config file and the repository
+tree for reference checks) besides `issues: write` and
+`pull-requests: write`.
+
+The Action is a single step that validates its `llm`, `comment` and `quiet`
+inputs and runs `triagekit comment` with the runner's `python3 -I`, straight from the
 Action's own source: nothing is downloaded or installed at run time, and files
 in the job's workspace cannot shadow its modules. On GitHub Enterprise Server
 the API base comes from `GITHUB_API_URL`, so the token is only sent to your
