@@ -24,11 +24,15 @@ class FakeClient:
 
 
 def test_parse_since():
+    # The reference time is taken here, not at import: other tests run between
+    # collection and this one, so the module-level NOW can be seconds old.
     assert parse_since(None) is None
+    now = datetime.now(timezone.utc)
     cutoff = parse_since("7d")
-    assert (NOW - cutoff).days in (6, 7)
+    assert (now - cutoff).days in (6, 7)
+    now = datetime.now(timezone.utc)
     cutoff = parse_since("24h")
-    assert abs((NOW - cutoff).total_seconds() - 24 * 3600) < 5
+    assert abs((now - cutoff).total_seconds() - 24 * 3600) < 5
     with pytest.raises(ValueError):
         parse_since("last week")
 

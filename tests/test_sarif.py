@@ -40,12 +40,17 @@ def test_pr_sarif_maps_flags_and_llm():
                       files=["src/core.py", "latest_contest.py"])
     report.flags = ["empty or boilerplate description", "very large diff (+2000/-10): costly to review",
                     "changes code but no test files"]
-    report.llm = {"verdict": "likely-unrelated", "problems": ["calls a function that does not exist"],
-                  "summary": "s", "model": "m"}
+    report.llm = {"verdict": "likely-unrelated", "summary": "s", "model": "m", "dropped": 1,
+                  "problems": [{"file": "latest_contest.py", "issue": "stub body", "evidence": "pass"},
+                               {"file": "description", "issue": "claims a fix the diff does not make"}]}
     doc = pr_sarif(report, "o/r")
     results = doc["runs"][0]["results"]
-    assert [r["ruleId"] for r in results] == ["TK201", "TK203", "TK205", "TK206"]
-    assert "does not exist" in results[-1]["message"]["text"]
+    assert [r["ruleId"] for r in results] == ["TK201", "TK203", "TK205", "TK206", "TK206"]
+    assert results[-2]["message"]["text"] == ('Unverified model opinion (likely-unrelated): '
+                                              'latest_contest.py: stub body (quote: "pass")')
+    # a problem is anchored at the file it names; one about the description at the PR anchor
+    assert results[-2]["locations"][0]["physicalLocation"]["artifactLocation"]["uri"] == "latest_contest.py"
+    assert results[-1]["locations"][0]["physicalLocation"]["artifactLocation"]["uri"] == "src/core.py"
     assert results[0]["properties"]["author"] == "dev"
     # anchored at a real repo-relative file so code scanning can map the alert
     uri = results[0]["locations"][0]["physicalLocation"]["artifactLocation"]["uri"]

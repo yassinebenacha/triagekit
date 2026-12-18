@@ -5,25 +5,41 @@
 # The action is pinned to a commit SHA on purpose: pull_request_target hands
 # this job your repository's write token, so a branch or tag that can move
 # would run unreviewed code with it. Bump the SHA when you upgrade.
+#
+# Do not add a step that checks out the pull request's code
+# (ref: github.event.pull_request.head.sha) to this job: it would run with the
+# write token. triagekit reads everything it needs through the API.
 name: triagekit
 
+# Runs again when the PR or issue is edited, reopened or (PRs) gets new commits:
+# the comment is updated in place, so a fixed problem disappears from it.
 on:
   pull_request_target:
-    types: [opened]
+    types: [opened, edited, synchronize, reopened]
   issues:
-    types: [opened]
+    types: [opened, edited, reopened]
 
 permissions:
+  contents: read        # triagekit.json from the default branch
   pull-requests: write
   issues: write
 
+# One run at a time per PR or issue, so two quick events cannot race to post
+# two comments.
+concurrency:
+  group: triagekit-${{ github.event.pull_request.number || github.event.issue.number }}
+  cancel-in-progress: false
+
 jobs:
   triage:
+    # Dependency bots open many routine PRs; skip them if the report is noise to you.
+    if: github.actor != 'dependabot[bot]'
     runs-on: ubuntu-latest
     steps:
       - uses: yassinebenacha/triagekit@e225877d68401e7c4251df8b2f2b97b7b4721aa2
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
-          llm: "false"   # set "true" for the advisory LLM review
+          quiet: "false" # "true": comment only when something is flagged
+          llm: "false"   # set "true" for the LLM opinion
           # llm-api-key: ${{ secrets.TRIAGEKIT_LLM_API_KEY }}   # needed when llm is "true":
           # composite actions cannot read your secrets directly, so pass it as an input

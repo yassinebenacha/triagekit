@@ -1,0 +1,33 @@
+# triagekit triages its own PRs and issues with the Action from this repository.
+#
+# pull_request_target runs with a write token on PRs from forks, so this job
+# never checks out or runs the PR's code: actions/checkout below fetches the
+# base branch (its default for pull_request_target), and `uses: ./` runs the
+# Action as it is on the base branch.
+name: triage
+
+on:
+  pull_request_target:
+    types: [opened, edited, synchronize, reopened]
+  issues:
+    types: [opened, edited, reopened]
+
+permissions:
+  contents: read
+  issues: write
+  pull-requests: write
+
+concurrency:
+  group: triage-${{ github.event.pull_request.number || github.event.issue.number }}
+  cancel-in-progress: false
+
+jobs:
+  triage:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}

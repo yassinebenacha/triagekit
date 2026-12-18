@@ -6,6 +6,7 @@ from datetime import datetime, timedelta, timezone
 
 from .issues import fetch_issues, score_issue, find_duplicates
 from .config import load_config
+from .render import md_code_span
 
 _SINCE = re.compile(r"^(\d+)([dh])$")
 
@@ -62,17 +63,17 @@ def build_digest(client, repo: str, *, state: str = "open", limit: int = 200,
     if actionable:
         lines.append("### Most actionable")
         for r in actionable[:5]:
-            lines.append(f"- #{r.number} ({r.score}) {r.title}")
+            lines.append(f"- #{r.number} ({r.score}) {md_code_span(r.title)}")
         lines.append("")
     if needs_info:
         lines.append("### Likely needs info")
         for r in needs_info[:10]:
-            lines.append(f"- #{r.number} ({r.score}) {r.title}")
+            lines.append(f"- #{r.number} ({r.score}) {md_code_span(r.title)}")
         lines.append("")
     if dupes:
         lines.append("### Probable duplicates")
         for r in dupes[:10]:
-            lines.append(f"- #{r.number} duplicates #{r.duplicate_of}: {r.title}")
+            lines.append(f"- #{r.number} duplicates #{r.duplicate_of}: {md_code_span(r.title)}")
         lines.append("")
     if not (actionable or needs_info or dupes):
         lines.append("Nothing to triage right now.")

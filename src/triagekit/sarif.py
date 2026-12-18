@@ -23,6 +23,8 @@ from __future__ import annotations
 import json
 import urllib.parse
 
+from .render import problem_text
+
 # Files that are rarely the point of a code review: prefer a source file as the
 # anchor when the PR touches one, since that is where a reader looks first.
 _DOC_SUFFIXES = (".md", ".rst", ".txt", ".adoc")
@@ -82,7 +84,25 @@ PR_RULES = [
     {
         "id": "TK206",
         "name": "PrLlmReview",
-        "shortDescription": {"text": "Advisory LLM review raised a concern"},
+        "shortDescription": {"text": "Unverified LLM opinion: a concern tied to a changed file"},
+        "defaultConfiguration": {"level": "note"},
+    },
+    {
+        "id": "TK207",
+        "name": "PrReferenceNotFound",
+        "shortDescription": {"text": "PR references a path or module that is not in the repository"},
+        "defaultConfiguration": {"level": "note"},
+    },
+    {
+        "id": "TK208",
+        "name": "PrLinkedIssueProblem",
+        "shortDescription": {"text": "Linked issue does not exist, is a PR, or is closed"},
+        "defaultConfiguration": {"level": "note"},
+    },
+    {
+        "id": "TK209",
+        "name": "PrEmptyDiff",
+        "shortDescription": {"text": "PR changes no files"},
         "defaultConfiguration": {"level": "note"},
     },
 ]
@@ -94,6 +114,9 @@ _PR_FLAG_RULES = (
     ("very large diff", "TK203"),
     ("no linked issue", "TK204"),
     ("changes code but no test files", "TK205"),
+    ("references not found in the repository", "TK207"),
+    ("linked issue problem", "TK208"),
+    ("changes no files", "TK209"),
 )
 
 
@@ -187,13 +210,15 @@ def pr_sarif(report, repo: str) -> dict:
                            "additions": report.additions, "deletions": report.deletions},
         })
     llm = getattr(report, "llm", None) or {}
-    if llm.get("problems"):
+    for problem in llm.get("problems") or []:
+        file = problem.get("file") if isinstance(problem, dict) else None
+        where = _file_location(file) if file and file in report.files else locations
         results.append({
             "ruleId": "TK206",
             "level": "note",
-            "message": {"text": f"Advisory review ({llm.get('verdict', 'unclear')}): "
-                                + "; ".join(llm["problems"])},
-            "locations": locations,
+            "message": {"text": f"Unverified model opinion ({llm.get('verdict', 'unclear')}): "
+                                + problem_text(problem)},
+            "locations": where,
             "properties": {"number": report.number, "url": url, "model": llm.get("model"),
                            "verdict": llm.get("verdict")},
         })

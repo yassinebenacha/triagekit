@@ -17,19 +17,28 @@ Godot and the Vue ecosystem report the same about PRs (see
 gives maintainers the two signals they asked for:
 
 1. **`triagekit rep <user>`** — cross-project contributor reputation from
-   public GitHub data: merge rate across every public repo, PR volume in the
-   last 90 days, distinct repos touched, review-depth proxy (avg comments per
-   PR), account age. "47 PRs across 30 repos, 3% merged" vs "12 merged PRs"
-   at a glance.
+   public GitHub data: what happened to the user's PRs in repositories they do
+   not own (merged, closed without merge, still open), PR volume in the last
+   90 days, distinct repos touched, review-depth proxy (avg comments per PR),
+   account age. "2 of 32 decided PRs merged" vs "73 of 86 merged" at a glance.
 2. **`triagekit issues --repo owner/name`** — quality scores for open issues
-   (repro steps? versions? logs?) plus duplicate detection, so the actionable
+   (repro steps? versions? logs?), measured on what the reporter wrote rather
+   than the issue template, plus duplicate detection, so the actionable
    reports float to the top.
 3. **`triagekit pr --repo owner/name --number N`** — deterministic PR signals
-   (empty description, giant diff, no tests, generic title, no linked issue)
-   plus an **optional advisory LLM review** that judges whether the diff
-   plausibly does what the PR claims and flags references to functions that
-   don't appear to exist.
-4. **`triagekit digest --repo owner/name [--since 7d]`** — a markdown digest of
+   (empty or template-only description, empty diff, giant diff, no tests,
+   generic title, no linked issue) plus an **optional LLM review**, labelled
+   as an unverified model opinion, that judges whether the diff plausibly does
+   what the PR claims. The model gets the PR's text as delimited data, and
+   every problem it reports must name a file the PR changes, with any quote
+   checked against the diff.
+4. **Reference checks against the repository** (in `pr`, `issues` and the
+   Action): paths a PR or issue mentions, modules a PR's new imports name,
+   linked issues, and project versions an issue cites are looked up in the
+   repository's own tree, issues and tags. "imports `pkg.magic`, which is not
+   a module in the repository", "links #99, which does not exist", "mentions
+   requests 9.9.0, which is not a tag": facts, with the line they came from.
+5. **`triagekit digest --repo owner/name [--since 7d]`** — a markdown digest of
    the whole queue: counts by classification, most actionable reports, likely
    needs-info, probable duplicates. Built for weekly maintainer sweeps.
 
@@ -68,7 +77,7 @@ triagekit issues --repo owner/name --limit 100 --explain
 triagekit issues --repo owner/name --json
 
 triagekit pr --repo owner/name --number 42
-triagekit pr --repo owner/name --number 42 --llm   # advisory LLM review
+triagekit pr --repo owner/name --number 42 --llm   # plus an LLM opinion
 ```
 
 For `--llm`:
@@ -79,14 +88,19 @@ export TRIAGEKIT_LLM_BASE_URL=https://api.openai.com/v1       # optional
 export TRIAGEKIT_LLM_MODEL=gpt-4o-mini                        # optional
 ```
 
-If the LLM call fails, triagekit reports the deterministic signals alone.
+If the LLM call fails, triagekit still prints the deterministic signals, says
+why the review is missing, and exits 0.
 
 `rep` example output:
 
 ```
-torvalds: established contributor
-  PRs: 73/87 merged (84%), 4 repos in last 100 PRs, 2 PRs in last 90 days
-  account: 5572 days old, 13 public repos, 334070 followers
+torvalds: mostly merged
+  PRs in repositories they do not own: 73 merged, 13 closed without merge, 1 open
+  4 repositories in the last 87 PRs, 2 PRs in the last 90 days, 2.6 comments per PR on average
+  account: 5584 days old, 13 public repos, 334180 followers
+  - 73 of 86 decided PRs merged (85%): at least 5 merged and 50% or more
+  - PRs to repositories the user owns are not counted; open PRs do not count against the merge rate
+  (past outcomes in other repositories, not a judgment of this PR or its author)
 ```
 
 `issues` example output:
@@ -127,6 +141,13 @@ Full example in [examples/triage.yml](examples/triage.yml). The comment is
 sticky: re-runs update it instead of reposting. triagekit comments; it never
 closes, labels or modifies anything.
 
+The Action installs nothing: it runs the standard-library-only package from
+its own pinned source with the runner's `python3` (3.9+, present on
+GitHub-hosted runners). If one part of the report fails (say the search API is
+rate limited), that part says `unavailable: <reason>` and the rest is still
+posted. Reproduce a comment locally with
+`triagekit comment --repo owner/name --pr 42 --dry-run`.
+
 **Pin the commit SHA, not `@main`.** `pull_request_target` gives that job your
 repository's write token and it runs on pull requests you have not reviewed. A
 branch or tag that can move would let later commits run with that token before
@@ -140,6 +161,10 @@ you have read them. Pin a SHA and bump it when you upgrade.
 - **Advise, never act.** triagekit reports; it does not close issues or PRs.
 - **New contributors are not penalized for being new.** "no PR history" is a
   neutral classification, not a negative one.
+- **Outcomes, not accusations.** Reputation labels describe what happened to
+  past PRs ("mostly unmerged"), quote the numbers and threshold behind them,
+  count only decided PRs in other people's repositories, and never comment on
+  intent.
 
 More in [docs/DESIGN.md](docs/DESIGN.md).
 
